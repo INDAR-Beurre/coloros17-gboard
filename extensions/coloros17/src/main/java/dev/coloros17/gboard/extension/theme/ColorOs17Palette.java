@@ -130,15 +130,21 @@ public final class ColorOs17Palette {
 
         int panel = surface(dark ? 0xD4121419 : 0xDBE3E6EC, solid, cfg.panelOpacity);
         int letters = surface(dark ? 0xCC2F343E : 0xF7FFFFFF, solid, cfg.keyOpacity);
-        int modifier = surface(dark ? 0xE6454C59 : 0xF5BCC4D1, solid, cfg.keyOpacity);
+        int modifier = surface(dark ? 0xE03E4450 : 0xF5BCC4D1, solid, cfg.keyOpacity);
         int toolbar = surface(dark ? 0xCC2A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
         int chip = surface(dark ? 0xD62A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
         int popup = surface(dark ? 0xF5282C36 : 0xFCFFFFFF, solid, -1);
-        float edge = (dark ? 0.095f : 0.0625f) * contourScale;
+        float lightEdge = 0.0625f * contourScale;
+        float keyLine = dark ? (solid ? 0.105f : 0.125f) * contourScale : lightEdge;
+        float keyGlow = dark ? (solid ? 0.055f : 0.078f) * contourScale : 0f;
+        float circleLine = dark ? (solid ? 0.110f : 0.130f) * contourScale : lightEdge;
+        float circleGlow = dark ? (solid ? 0.055f : 0.078f) * contourScale : 0f;
+        float actionLine = dark ? (solid ? 0.080f : 0.100f) * contourScale : lightEdge;
         return new ColorOs17Palette(dark, tier, panel, letters, modifier,
                 dark ? 0xFF474E5E : Color.WHITE, letters, toolbar, chip, popup, enterAccent, enterFg,
                 primary, dark ? 0xFFA4ABBC : 0xFF505666,
-                (dark ? 0.15f : 0.75f) * contourScale, 0f, edge, 0f, edge, 0f, edge, 0, cfg.version);
+                (dark ? 0.15f : 0.75f) * contourScale, 0f,
+                keyLine, keyGlow, circleLine, circleGlow, actionLine, 0, cfg.version);
     }
 
     private static int surface(int color, boolean solid, int opacity) {

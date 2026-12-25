@@ -230,7 +230,7 @@ public final class CouiContourShaderEngine {
             boolean dark,
             int shadowColor) {
         if (width <= 0 || height <= 0) return;
-        if (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE
+        if ((!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE))
                 || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated())) {
             drawSurfaceToCanvas(canvas, width, height, topRadiusPx, bottomRadiusPx, density,
                     style, fillArgb, lineAlpha, innerGlowAlpha, dark, shadowColor);
@@ -260,7 +260,7 @@ public final class CouiContourShaderEngine {
             float innerGlowAlpha,
             boolean dark,
             int shadowColor) {
-        if (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE) {
+        if (!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE)) {
             Paint fill = KEY_FILL.get();
             fill.setStyle(Paint.Style.FILL);
             fill.setColor(fillArgb);
@@ -271,7 +271,7 @@ public final class CouiContourShaderEngine {
                 float radius = Math.max(0f, topRadiusPx - inset);
                 fill.setStyle(Paint.Style.STROKE);
                 fill.setStrokeWidth(stroke);
-                fill.setColor(dark || style == STYLE_ACTION ? Color.WHITE : 0xff101420);
+                fill.setColor(style == STYLE_ACTION ? Color.WHITE : 0xff101420);
                 fill.setAlpha(Math.round(255f * clamp01(lineAlpha)));
                 canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, fill);
             }
@@ -323,8 +323,8 @@ public final class CouiContourShaderEngine {
                         ? 5.0f
                         : (isCircle ? Math.max(7.2f, 3.8f * density) : Math.max(6.8f, 3.5f * density));
 
-                float topRimAlpha = clamp01(lineAlpha);
-                float botRimAlpha = isPanel ? 0f : clamp01(lineAlpha * (style == STYLE_ACTION ? 0.65f : 1.12f));
+                float topRimAlpha = clamp01(lineAlpha * (isPanel || style == STYLE_ACTION ? 1f : 0.85f));
+                float botRimAlpha = isPanel ? 0f : clamp01(lineAlpha * (style == STYLE_ACTION ? 0.65f : 1.25f));
 
                 float innerDepth = isPanel
                         ? Math.min(h * 0.42f, 11f * density)

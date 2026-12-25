@@ -179,7 +179,9 @@ public final class CouiActionKeyDrawable extends Drawable {
             CouiContourShaderEngine.drawHardwareOrCached(
                     canvas, bitmapPaint, w, h, cornerRadiusPx, cornerRadiusPx, density,
                     CouiContourShaderEngine.STYLE_KEY, accentColor,
-                    lineAlpha, glowAlpha, dark, shadowColor);
+                    dark ? lineAlpha * 0.78f : lineAlpha,
+                    dark ? glowAlpha * 0.55f : glowAlpha,
+                    dark, shadowColor);
 
             if (neighborGlowProgress > 0.004f && neighborRadiusPx > 1f) {
                 ensureClipPath(w, h, cornerRadiusPx);
