@@ -22,6 +22,17 @@ public final class OfflineSessionTest implements RamblerHost {
     @Override public void onAudioLevel(int level) { max = Math.max(max, level); }
     @Override public void onSpeechStarted() { starts.incrementAndGet(); }
 
+    private static byte[] noise(double volume) {
+        java.util.Random random = new java.util.Random(7);
+        byte[] pcm = new byte[5 * 32000];
+        for (int i = 0; i < pcm.length; i += 2) {
+            int value = (int) Math.max(-32768, Math.min(32767, random.nextGaussian() * volume * 32768));
+            pcm[i] = (byte) value;
+            pcm[i + 1] = (byte) (value >> 8);
+        }
+        return pcm;
+    }
+
     public static void main(String[] args) throws Exception {
         File source = new File(args[0]);
         File dir = Files.createTempDirectory("rambler-test").toFile();
@@ -56,6 +67,15 @@ public final class OfflineSessionTest implements RamblerHost {
             } catch (ExecutionException expected) {
                 if (quiet.starts.get() != 0 || !(expected.getCause() instanceof IOException)) throw expected;
             }
+            for (double volume : new double[] {0.0006, 0.004, 0.03}) {
+                OfflineSessionTest noise = new OfflineSessionTest();
+                new OfflineSession(model, new ByteArrayInputStream(noise(volume)), Locale.ROOT, noise, noise).start();
+                try {
+                    throw new AssertionError("Inserted text for noise: " + noise.output.get(45, TimeUnit.SECONDS));
+                } catch (ExecutionException expected) {
+                    if (!(expected.getCause() instanceof IOException)) throw expected;
+                }
+            }
             OfflineSessionTest stopped = new OfflineSessionTest();
             CountDownLatch done = new CountDownLatch(1);
             InputStream input = new FileInputStream(args[1]) {
@@ -66,7 +86,7 @@ public final class OfflineSessionTest implements RamblerHost {
             stopped.cancel.run();
             OfflineSpeechEngine.submit(model, new java.util.concurrent.atomic.AtomicBoolean(), null, 0).get();
             if (stopped.output.isDone()) throw new AssertionError("Delivered cancelled result");
-            System.out.println("PASS: pack integrity, speech start and levels, 3 languages, silence, cancellation");
+            System.out.println("PASS: pack integrity, speech start and levels, 3 languages, silence, noise, cancellation");
         } finally {
             OfflineSpeechEngine.unload();
             Files.deleteIfExists(model.toPath());
