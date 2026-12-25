@@ -65,7 +65,6 @@ public final class ColorOs17Prefs {
     public static final String KEY_RESPECT_POWER_MODE = "respect_power_mode";
     public static final String KEY_HIDE_SUB_LABELS = "hide_sub_labels";
     public static final String KEY_OPPO_ICONS = "oppo_icons_enabled";
-    public static final String KEY_SPACEBAR_WAVEFORM = "spacebar_waveform_enabled";
     public static final String KEY_OPPO_FONT = "oppo_font_enabled";
     public static final String KEY_RIGHT_ALIGN_TOOLBAR = "right_align_toolbar";
     public static final String KEY_SIDE_PADDING_DP = "side_padding_dp";
@@ -202,7 +201,6 @@ public final class ColorOs17Prefs {
                 true,
                 true,
                 true,
-                true,
                 DEFAULT_SIDE_PADDING_DP,
                 DEFAULT_FONT_SCALE_PCT,
                 true
@@ -234,7 +232,6 @@ public final class ColorOs17Prefs {
         public final boolean respectPowerMode;
         public final boolean hideSubLabels;
         public final boolean oppoIconsEnabled;
-        public final boolean spacebarWaveformEnabled;
         public final boolean oppoFontEnabled;
         public final boolean rightAlignToolbar;
         public final int sidePaddingDp;
@@ -268,7 +265,6 @@ public final class ColorOs17Prefs {
                 boolean respectPowerMode,
                 boolean hideSubLabels,
                 boolean oppoIconsEnabled,
-                boolean spacebarWaveformEnabled,
                 boolean oppoFontEnabled,
                 boolean rightAlignToolbar,
                 int sidePaddingDp,
@@ -300,7 +296,6 @@ public final class ColorOs17Prefs {
             this.respectPowerMode = respectPowerMode;
             this.hideSubLabels = hideSubLabels;
             this.oppoIconsEnabled = oppoIconsEnabled;
-            this.spacebarWaveformEnabled = spacebarWaveformEnabled;
             this.oppoFontEnabled = oppoFontEnabled;
             this.rightAlignToolbar = rightAlignToolbar;
             this.sidePaddingDp = sidePaddingDp;
@@ -343,7 +338,6 @@ public final class ColorOs17Prefs {
                     sp.getBoolean(KEY_RESPECT_POWER_MODE, true),
                     sp.getBoolean(KEY_HIDE_SUB_LABELS, true),
                     sp.getBoolean(KEY_OPPO_ICONS, true),
-                    sp.getBoolean(KEY_SPACEBAR_WAVEFORM, true),
                     sp.getBoolean(KEY_OPPO_FONT, true),
                     sp.getBoolean(KEY_RIGHT_ALIGN_TOOLBAR, true),
                     clamp(sp.getInt(KEY_SIDE_PADDING_DP, DEFAULT_SIDE_PADDING_DP), 0, 24),

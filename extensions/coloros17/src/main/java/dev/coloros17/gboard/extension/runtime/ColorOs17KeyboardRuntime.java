@@ -231,7 +231,6 @@ public final class ColorOs17KeyboardRuntime {
                             glowAlpha,
                             palette.dark,
                             palette.keyShadowColor,
-                            false,
                             palette.configVersion);
                     stylePanelTextAndIcons(child, palette, cfg, tf);
                 }
@@ -964,7 +963,7 @@ public final class ColorOs17KeyboardRuntime {
                 case KIND_LETTER_KEY:
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_LETTER,
                             palette.letterKeyFill, palette.modifierActivatedFill,
-                            keyRadiusPx, keyLine, keyGlow, false, palette, density, state);
+                            keyRadiusPx, keyLine, keyGlow, palette, density, state);
                     styleKeyContent(v, false, true, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
@@ -972,7 +971,7 @@ public final class ColorOs17KeyboardRuntime {
                 case KIND_MODIFIER_KEY:
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_MODIFIER,
                             palette.modifierKeyFill, palette.modifierActivatedFill,
-                            keyRadiusPx, keyLine, keyGlow, false, palette, density, state);
+                            keyRadiusPx, keyLine, keyGlow, palette, density, state);
                     styleKeyContent(v, false, true, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
@@ -980,7 +979,7 @@ public final class ColorOs17KeyboardRuntime {
                 case KIND_SPACE_KEY:
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_SPACE,
                             palette.spaceKeyFill, palette.modifierActivatedFill,
-                            keyRadiusPx, keyLine, keyGlow, cfg.spacebarWaveformEnabled, palette, density, state);
+                            keyRadiusPx, keyLine, keyGlow, palette, density, state);
                     styleKeyContent(v, true, forceTextColors, lettersUppercase, cfg, keyTypeface,
                             palette.secondaryText, palette.secondaryText, density, state);
                     break;
@@ -1008,7 +1007,7 @@ public final class ColorOs17KeyboardRuntime {
                     }
                     applyGlassKey(pillTarget, CouiGlassKeyDrawable.ROLE_CIRCLE_PILL,
                             palette.circlePillFill, palette.modifierActivatedFill,
-                            999f, circleLine, circleGlow, false, palette, density, state);
+                            999f, circleLine, circleGlow, palette, density, state);
                     if (forceTextColors) {
                         styleKeyContent(pillTarget, false, true, lettersUppercase, cfg, keyTypeface,
                                 palette.primaryText, palette.secondaryText, density, state);
@@ -1024,7 +1023,7 @@ public final class ColorOs17KeyboardRuntime {
                             && v.getWidth() > 0 && v.getHeight() >= 30 * density) {
                         applyGlassKey(v, CouiGlassKeyDrawable.ROLE_CIRCLE_PILL,
                                 palette.circlePillFill, palette.modifierActivatedFill,
-                                999f, circleLine, circleGlow, false, palette, density, state);
+                                999f, circleLine, circleGlow, palette, density, state);
                         break;
                     }
                     boolean isTextEdit = t.tag.startsWith(".keyboard-textediting-")
@@ -1042,7 +1041,7 @@ public final class ColorOs17KeyboardRuntime {
                             chipRadius,
                             isTextEdit ? keyLine : keyLine * 0.9f,
                             isTextEdit ? keyGlow : keyGlow * 0.85f,
-                            false, palette, density, state);
+                            palette, density, state);
                     styleKeyContent(v, false, forceTextColors, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
@@ -1060,7 +1059,7 @@ public final class ColorOs17KeyboardRuntime {
                     clearToolbarNestedDrawables(pillTarget, t.tag, state);
                     applyGlassKey(pillTarget, CouiGlassKeyDrawable.ROLE_CIRCLE_PILL,
                             Color.TRANSPARENT, palette.modifierActivatedFill,
-                            999f, circleLine, circleGlow, false, palette, density, state);
+                            999f, circleLine, circleGlow, palette, density, state);
                     boolean active = pillTarget.isSelected() || pillTarget.isActivated()
                             || v.isSelected() || v.isActivated()
                             || (pillTarget.getParent() instanceof View p && (p.isSelected() || p.isActivated()));
@@ -1079,7 +1078,7 @@ public final class ColorOs17KeyboardRuntime {
                     float tabRadius = Math.max(keyRadiusPx, 14f * density);
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_CHIP,
                             palette.modifierKeyFill, palette.modifierActivatedFill,
-                            tabRadius, keyLine * 0.95f, keyGlow * 0.90f, false, palette, density, state);
+                            tabRadius, keyLine * 0.95f, keyGlow * 0.90f, palette, density, state);
                     tintSelectableTabContent(v, palette.primaryText, palette.secondaryText, state);
                     if (cfg.oppoIconsEnabled) {
                         applyOppoIconsInScope(v, iconColor, true, false, lettersUppercase, density, state);
@@ -1091,7 +1090,7 @@ public final class ColorOs17KeyboardRuntime {
                     clearAllBackgroundAndForegroundForChildren(v, state);
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_CHIP,
                             palette.chipFill, palette.modifierActivatedFill,
-                            999f, keyLine * 0.95f, keyGlow * 0.90f, false, palette, density, state);
+                            999f, keyLine * 0.95f, keyGlow * 0.90f, palette, density, state);
                     styleKeyContent(v, false, forceTextColors, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
@@ -1497,7 +1496,6 @@ public final class ColorOs17KeyboardRuntime {
             float radiusPx,
             float lineAlpha,
             float innerGlowAlpha,
-            boolean showSpacebarWaveform,
             ColorOs17Palette palette,
             float density,
             SessionState state) {
@@ -1553,7 +1551,6 @@ public final class ColorOs17KeyboardRuntime {
                 innerGlowAlpha,
                 palette.dark,
                 palette.keyShadowColor,
-                showSpacebarWaveform,
                 palette.configVersion);
     }
 
@@ -1618,7 +1615,6 @@ public final class ColorOs17KeyboardRuntime {
                         keyGlowAlpha,
                         palette.dark,
                         palette.keyShadowColor,
-                        false,
                         palette.configVersion);
             } else {
                 Drawable currentBg = view.getBackground();
@@ -1647,7 +1643,6 @@ public final class ColorOs17KeyboardRuntime {
                         keyGlowAlpha,
                         palette.dark,
                         palette.keyShadowColor,
-                        false,
                         palette.configVersion);
             }
         } else if (view instanceof ImageView img && img.getDrawable() != null) {
@@ -1944,16 +1939,6 @@ public final class ColorOs17KeyboardRuntime {
                     tv.setAlpha(targetAlpha);
                 }
                 state.subLabelViews.put(tv, Boolean.TRUE);
-            } else if (isSpaceBar && cfg.spacebarWaveformEnabled && tag.contains(".label.for-space-key")) {
-                // Hide Gboard's "English" language text when user enables the ColorOS spacebar waveform
-                if (tv.getAlpha() > 0.01f) {
-                    tv.setAlpha(0f);
-                }
-                state.subLabelViews.put(tv, Boolean.TRUE);
-            } else if (isSpaceBar && !cfg.spacebarWaveformEnabled && tag.contains(".label.for-space-key")) {
-                if (tv.getAlpha() < 0.99f) {
-                    tv.setAlpha(1f);
-                }
             }
 
             if (keyTypeface != null) {

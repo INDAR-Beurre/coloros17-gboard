@@ -17,7 +17,7 @@ import dev.coloros17.gboard.extension.shader.CouiSpotlightShader;
 
 /**
  * Frosted glass keycap and pill drawable with AGSL contour bevels, active press spotlight,
- * directional neighbor proximity glow, and optional centered 7-bar spacebar waveform.
+ * and directional neighbor proximity glow.
  */
 public final class CouiGlassKeyDrawable extends Drawable {
     public static final int ROLE_LETTER = 0;
@@ -27,7 +27,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
     public static final int ROLE_CHIP = 4;
     public static final int ROLE_POPUP = 5;
 
-    private static final float[] WAVEFORM_RATIOS = {0.18f, 0.50f, 1.00f, 0.68f, 0.30f, 0.50f, 0.18f};
 
     private final Drawable original;
     private final int role;
@@ -39,9 +38,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
     private final Paint pressWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final GlowPaint neighborFill = new GlowPaint(0.52f);
     private final GlowPaint neighborRim = new GlowPaint(0.55f);
-    private final Paint waveformPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint popupShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF waveBarRect = new RectF();
     private final RectF shadowRectF = new RectF();
 
     private int fillArgb;
@@ -52,7 +49,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
     private boolean dark;
     private int shadowColor;
     private int configVersion;
-    private boolean showSpacebarWaveform;
 
     private boolean isActivated;
     private boolean isPressed;
@@ -108,20 +104,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
             boolean dark,
             int shadowColor,
             int configVersion) {
-        updateStyle(fillArgb, activatedFillArgb, cornerRadiusPx, lineAlpha, innerGlowAlpha,
-                dark, shadowColor, false, configVersion);
-    }
-
-    public void updateStyle(
-            int fillArgb,
-            int activatedFillArgb,
-            float cornerRadiusPx,
-            float lineAlpha,
-            float innerGlowAlpha,
-            boolean dark,
-            int shadowColor,
-            boolean showSpacebarWaveform,
-            int configVersion) {
         if (this.fillArgb == fillArgb
                 && this.activatedFillArgb == activatedFillArgb
                 && Math.abs(this.cornerRadiusPx - cornerRadiusPx) < 0.25f
@@ -129,7 +111,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
                 && Math.abs(this.innerGlowAlpha - innerGlowAlpha) < 0.005f
                 && this.dark == dark
                 && this.shadowColor == shadowColor
-                && this.showSpacebarWaveform == showSpacebarWaveform
                 && this.configVersion == configVersion) {
             return;
         }
@@ -140,7 +121,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
         this.innerGlowAlpha = innerGlowAlpha;
         this.dark = dark;
         this.shadowColor = shadowColor;
-        this.showSpacebarWaveform = showSpacebarWaveform;
         this.configVersion = configVersion;
         clipW = -1;
         invalidateSelf();
@@ -338,32 +318,10 @@ public final class CouiGlassKeyDrawable extends Drawable {
                 }
             }
 
-            // Signature ColorOS 17 / XiaoBu 7-bar audio waveform icon centered on spacebar
-            if (role == ROLE_SPACE && showSpacebarWaveform && w > 40 && h > 20) {
-                drawSpacebarWaveform(canvas, w, h);
-            }
         } catch (Throwable ignored) {
             // Never escape View draw traversal
         } finally {
             canvas.restoreToCount(saved);
-        }
-    }
-
-    private void drawSpacebarWaveform(Canvas canvas, int w, int h) {
-        waveformPaint.setColor(dark ? 0xDEFFFFFF : 0xB8000000);
-        float barW = Math.max(2f, 2.15f * density);
-        float step = 4.05f * density;
-        float maxBarH = Math.min(h * 0.52f, 17.5f * density);
-        float totalW = step * (WAVEFORM_RATIOS.length - 1);
-        float startX = (w - totalW) * 0.5f;
-        float cy = h * 0.5f;
-        float capR = barW * 0.5f;
-
-        for (int i = 0; i < WAVEFORM_RATIOS.length; i++) {
-            float bh = Math.max(barW, maxBarH * WAVEFORM_RATIOS[i]);
-            float cx = startX + i * step;
-            waveBarRect.set(cx - capR, cy - bh * 0.5f, cx + capR, cy + bh * 0.5f);
-            canvas.drawRoundRect(waveBarRect, capR, capR, waveformPaint);
         }
     }
 

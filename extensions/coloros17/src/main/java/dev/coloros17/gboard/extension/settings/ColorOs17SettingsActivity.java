@@ -114,7 +114,6 @@ public final class ColorOs17SettingsActivity extends Activity {
                 uiDark ? 0.055f : 0.11f,
                 uiDark,
                 uiDark ? 0x30000000 : 0x16000000,
-                false,
                 cfg.version);
         backBtn.setBackground(backGlass);
         ImageView backIcon = new ImageView(this);
@@ -153,7 +152,6 @@ public final class ColorOs17SettingsActivity extends Activity {
                 uiDark ? 0.055f : 0.10f,
                 uiDark,
                 uiDark ? 0x26000000 : 0x12000000,
-                false,
                 cfg.version);
         resetBtn.setBackground(resetGlass);
         resetBtn.setOnClickListener(v -> {
@@ -245,10 +243,6 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSwitchRow(styleCard, "Writing tools gradient",
                 "Add color to the pencil icon.",
                 cfg.writingToolsGradientEnabled, v -> saveBool(ColorOs17Prefs.KEY_WRITING_TOOLS_GRADIENT, v, false));
-        addDivider(styleCard);
-        addSwitchRow(styleCard, "Spacebar waveform icon",
-                "Replace the language name with a waveform.",
-                cfg.spacebarWaveformEnabled, v -> saveBool(ColorOs17Prefs.KEY_SPACEBAR_WAVEFORM, v, false));
         addDivider(styleCard);
         addSwitchRow(styleCard, "Hide top-row number hints",
                 "Hold a letter to type a number.",

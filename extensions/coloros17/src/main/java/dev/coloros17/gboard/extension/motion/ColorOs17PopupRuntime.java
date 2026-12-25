@@ -168,7 +168,6 @@ public final class ColorOs17PopupRuntime {
                     glowAlpha,
                     palette.dark,
                     palette.keyShadowColor,
-                    false,
                     palette.configVersion);
         }
 
