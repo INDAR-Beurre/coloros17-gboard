@@ -40,8 +40,8 @@ Add an independent English globe key ignore interval override for post-typing la
 
 ## Installation (Morphe Manager)
 
-1. Open **Morphe Manager** → **Sources** → **+**.
-2. Import the local **patches-1.1.0.mpp** bundle. A remote source will only offer this build after publication.
+1. Open **Morphe Manager** → **Sources** → **+** → **Remote**.
+2. Add `INDAR-Beurre/coloros17-gboard` (or open [Add this source to Morphe](https://morphe.software/add-source?github=INDAR-Beurre/coloros17-gboard) on your phone).
 3. Select **Gboard** (`18.8.3.1022711984-release-arm64-v8a` XAPK), leave **ColorOS 17 UI + Rambler** checked, patch, and install. No second source is needed.
    - It installs next to your preinstalled Gboard as `dev.coloros17.gboard`. The **Package name** and **App name** options change that; use `com.google.android.inputmethod.latin` only for root-mounting.
 4. Turn on **Gboard ColorOS 17** in Android's keyboard settings, switch to it, and allow the microphone.
