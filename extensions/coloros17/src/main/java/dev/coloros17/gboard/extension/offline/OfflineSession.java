@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CancellationException;
@@ -16,6 +17,8 @@ final class OfflineSession implements Runnable {
     private static final int RATE = 16000;
     private static final int FRAME = RATE / 50;
     private static final int MAX_CHUNK = 25 * RATE;
+    private static final int MIN_RATED_FRAMES = 25;
+    private static final double SPEECH_RANGE = 2.5;
     private final File model;
     private final InputStream input;
     private final Locale locale;
@@ -65,6 +68,8 @@ final class OfflineSession implements Runnable {
     private void capture() throws IOException {
         byte[] frame = new byte[FRAME * 2];
         float[] samples = new float[MAX_CHUNK];
+        double[] loudness = new double[MAX_CHUNK / FRAME + 1];
+        int rated = 0;
         int count = 0, voiced = 0, quiet = 0, frames = 0;
         double floor = 0.00012;
         boolean speaking = false;
@@ -84,6 +89,7 @@ final class OfflineSession implements Runnable {
                     sum += value * value;
                 }
                 double rms = Math.sqrt(sum / (bytes / 2));
+                if (rms > 0) loudness[rated++] = rms;
                 // Quiet microphones can peak below -55 dBFS. Follow their noise floor
                 // instead of rejecting an entire utterance at a fixed loudness cutoff.
                 floor += (rms - floor) * (rms < floor ? 0.16 : 0.002);
@@ -103,15 +109,24 @@ final class OfflineSession implements Runnable {
                 // Let Gboard determine the end of a turn. Start working on longer passages
                 // during natural pauses and bound the size of a single inference graph.
                 if (count == MAX_CHUNK || (count >= 10 * RATE && quiet >= 20)) {
-                    if (voiced >= 3) queue(samples, count);
+                    if (voiced >= 3 && variesLikeSpeech(loudness, rated)) queue(samples, count);
                     samples = new float[MAX_CHUNK];
-                    count = voiced = quiet = 0;
+                    count = voiced = quiet = rated = 0;
                 }
                 if (bytes < frame.length) break;
             }
         }
         if (cancelled.get()) throw new CancellationException();
-        if (voiced >= 3 && count >= FRAME * 3) queue(samples, count);
+        if (voiced >= 3 && count >= FRAME * 3 && variesLikeSpeech(loudness, rated)) queue(samples, count);
+    }
+
+    // The model invents sentences for steady noise. Noise stays near a range of 2 between its
+    // quiet and loud frames; speech measured above 3 even at 5 dB over white noise.
+    private static boolean variesLikeSpeech(double[] loudness, int frames) {
+        if (frames < MIN_RATED_FRAMES) return true;
+        double[] sorted = Arrays.copyOf(loudness, frames);
+        Arrays.sort(sorted);
+        return sorted[(frames - 1) * 95 / 100] >= SPEECH_RANGE * sorted[(frames - 1) / 10];
     }
 
     private void queue(float[] samples, int count) throws IOException {
