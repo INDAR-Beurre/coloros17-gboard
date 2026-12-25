@@ -1,5 +1,7 @@
 package dev.coloros17.gboard.extension.settings;
 
+import static dev.coloros17.gboard.extension.theme.Spacing.*;
+
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -90,12 +92,11 @@ public final class ColorOs17SettingsActivity extends Activity {
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setBackgroundColor(pageBg);
-        rootLayout.setFitsSystemWindows(false);
+        rootLayout.setFitsSystemWindows(true);
 
-        // Status bar spacer + ColorOS 17 top bar (floating circular back glass button + title + Reset pill)
         LinearLayout topBarWrap = new LinearLayout(this);
         topBarWrap.setOrientation(LinearLayout.VERTICAL);
-        topBarWrap.setPadding(dp(16), getStatusBarHeight() + dp(10), dp(16), dp(8));
+        topBarWrap.setPadding(dp(INSET), dp(SMALL), dp(INSET), dp(SMALL));
 
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -121,8 +122,9 @@ public final class ColorOs17SettingsActivity extends Activity {
         backIcon.setScaleType(ImageView.ScaleType.CENTER);
         backBtn.addView(backIcon, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        backBtn.setContentDescription("Back");
         backBtn.setOnClickListener(v -> finish());
-        topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(TARGET), dp(TARGET)));
 
         TextView title = new TextView(this);
         title.setText("ColorOS 17 UI");
@@ -130,7 +132,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         title.setTextColor(primaryText);
         title.setTypeface(fontMedium);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleLp.setMarginStart(dp(14));
+        titleLp.setMarginStart(dp(MEDIUM));
         topBar.addView(title, titleLp);
 
         TextView resetBtn = new TextView(this);
@@ -140,14 +142,13 @@ public final class ColorOs17SettingsActivity extends Activity {
         resetBtn.setTextColor(primaryText);
         resetBtn.setGravity(Gravity.CENTER);
         resetBtn.setMinWidth(dp(82));
-        resetBtn.setPadding(dp(20), 0, dp(20), 0);
-        // Full-capsule glass pill matching the 42dp back button height
+        resetBtn.setPadding(dp(INSET), 0, dp(INSET), 0);
         CouiGlassKeyDrawable resetGlass = new CouiGlassKeyDrawable(
                 null, CouiGlassKeyDrawable.ROLE_CHIP, density, null, null, false);
         resetGlass.updateStyle(
                 uiDark ? 0xFF202022 : 0xF0FFFFFF,
                 uiDark ? 0xFF2D2D31 : 0xFFE6E8EC,
-                dp(21),
+                dp(LARGE),
                 uiDark ? 0.115f : 0.58f,
                 uiDark ? 0.055f : 0.10f,
                 uiDark,
@@ -160,7 +161,7 @@ public final class ColorOs17SettingsActivity extends Activity {
             Toast.makeText(this, "ColorOS 17 UI reset to defaults", Toast.LENGTH_SHORT).show();
             rebuildUi();
         });
-        topBar.addView(resetBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
+        topBar.addView(resetBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(TARGET)));
         topBarWrap.addView(topBar);
         rootLayout.addView(topBarWrap);
 
@@ -171,7 +172,7 @@ public final class ColorOs17SettingsActivity extends Activity {
 
         contentColumn = new LinearLayout(this);
         contentColumn.setOrientation(LinearLayout.VERTICAL);
-        contentColumn.setPadding(dp(16), dp(6), dp(16), dp(42));
+        contentColumn.setPadding(dp(INSET), dp(6), dp(INSET), dp(TARGET));
         scroll.addView(contentColumn, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -193,18 +194,19 @@ public final class ColorOs17SettingsActivity extends Activity {
 
         // Inline text field for testing live keyboard changes
         EditText testInput = new EditText(this);
-        testInput.setHint("Tap here to test your live keyboard...");
+        testInput.setHint("Try the keyboard");
         testInput.setHintTextColor(uiDark ? 0x66FFFFFF : 0x66000000);
         testInput.setTextColor(uiDark ? 0xE6FFFFFF : 0xE6000000);
         testInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         testInput.setTypeface(fontRegular);
         testInput.setSingleLine(true);
+        testInput.setMinHeight(dp(TARGET));
         testInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        testInput.setPadding(dp(20), dp(13), dp(20), dp(13));
-        testInput.setBackground(makeSquircle(uiDark ? 0xFF1A1A1A : 0xFFFFFFFF, dp(26)));
+        testInput.setPadding(dp(INSET), dp(MEDIUM), dp(INSET), dp(MEDIUM));
+        testInput.setBackground(makeSquircle(uiDark ? 0xFF1A1A1A : 0xFFFFFFFF, dp(LARGE)));
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        inputLp.bottomMargin = dp(8);
+        inputLp.bottomMargin = 0;
         contentColumn.addView(testInput, inputLp);
 
         addSectionHeader("Offline Rambler");
@@ -214,53 +216,53 @@ public final class ColorOs17SettingsActivity extends Activity {
         // 1. Appearance & Mode
         addSectionHeader("Appearance");
         LinearLayout appCard = addGroupCard();
-        addSwitchRow(appCard, "Enable ColorOS 17 UI",
-                "Frosted glass blur, luminous contour glow & 120fps motion",
+        addSwitchRow(appCard, "Use ColorOS 17",
+                "Apply glass, lighting and motion to Gboard.",
                 cfg.enabled, v -> saveBool(ColorOs17Prefs.KEY_ENABLED, v, true));
         addDivider(appCard);
-        addSegmentRow(appCard, "Visual effects tier",
-                new String[]{"Full Luminous", "Balanced", "Solid"},
+        addSegmentRow(appCard, "Effects",
+                new String[]{"Full", "Balanced", "Solid"},
                 cfg.visualTier, idx -> saveInt(ColorOs17Prefs.KEY_VISUAL_TIER, idx, true));
         addDivider(appCard);
-        addSegmentRow(appCard, "Theme mode",
-                new String[]{"Auto", "Dark Glass", "Light Glass"},
+        addSegmentRow(appCard, "Theme",
+                new String[]{"Auto", "Dark", "Light"},
                 cfg.themeMode, idx -> saveInt(ColorOs17Prefs.KEY_THEME_MODE, idx, true));
 
         // 2. ColorOS 17 Style & Layout
         addSectionHeader("Style & layout");
         LinearLayout styleCard = addGroupCard();
-        addSwitchRow(styleCard, "OPPO Sans / One Sans font",
-                "Use native ColorOS system typography across all keys",
+        addSwitchRow(styleCard, "OPPO Sans",
+                "Use the ColorOS font on keys.",
                 cfg.oppoFontEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPPO_FONT, v, false));
         addDivider(styleCard);
         addSliderRow(styleCard, "Key font size", 80, 130, cfg.keyFontScalePct, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_FONT_SCALE_PCT, val, false));
         addDivider(styleCard);
         addSwitchRow(styleCard, "ColorOS 17 icons",
-                "Use ColorOS icons for toolbox, mic, shift/caps, search & return",
+                "Match toolbar and function keys.",
                 cfg.oppoIconsEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPPO_ICONS, v, false));
         addDivider(styleCard);
-        addSwitchRow(styleCard, "Gradient Writing Tools icon",
-                "Use colorful gradient pencil & sparkles icon on toolbar & menu",
+        addSwitchRow(styleCard, "Writing tools gradient",
+                "Add color to the pencil icon.",
                 cfg.writingToolsGradientEnabled, v -> saveBool(ColorOs17Prefs.KEY_WRITING_TOOLS_GRADIENT, v, false));
         addDivider(styleCard);
         addSwitchRow(styleCard, "Spacebar waveform icon",
-                "Display the signature ColorOS 7-bar audio icon on spacebar",
+                "Replace the language name with a waveform.",
                 cfg.spacebarWaveformEnabled, v -> saveBool(ColorOs17Prefs.KEY_SPACEBAR_WAVEFORM, v, false));
         addDivider(styleCard);
         addSwitchRow(styleCard, "Hide top-row number hints",
-                "Remove small 1–0 corner digits on QWERTY (long-press still works)",
+                "Hold a letter to type a number.",
                 cfg.hideSubLabels, v -> saveBool(ColorOs17Prefs.KEY_HIDE_SUB_LABELS, v, false));
         addDivider(styleCard);
-        addSwitchRow(styleCard, "Right-align pinned toolbar tools",
-                "Keep toolbox left and pack Translate, Clipboard & tools beside mic",
+        addSwitchRow(styleCard, "Align tools to the right",
+                "Group pinned tools beside the microphone.",
                 cfg.rightAlignToolbar, v -> saveBool(ColorOs17Prefs.KEY_RIGHT_ALIGN_TOOLBAR, v, false));
         addDivider(styleCard);
-        addSliderRow(styleCard, "Side padding (width)", 0, 24, cfg.sidePaddingDp, "dp",
+        addSliderRow(styleCard, "Side margin", 0, 24, cfg.sidePaddingDp, "dp",
                 val -> saveInt(ColorOs17Prefs.KEY_SIDE_PADDING_DP, val, false));
 
         // 3. Frosted Glass & Blur
-        addSectionHeader("Frosted glass & blur");
+        addSectionHeader("Glass");
         LinearLayout glassCard = addGroupCard();
         addSliderRow(glassCard, "Backdrop blur radius", 0, 96, cfg.blurRadiusPx, "px",
                 val -> saveInt(ColorOs17Prefs.KEY_BLUR_RADIUS, val, false));
@@ -280,33 +282,33 @@ public final class ColorOs17SettingsActivity extends Activity {
                 val -> saveInt(ColorOs17Prefs.KEY_PANEL_CORNER_DP, val, false));
         addDivider(glassCard);
         addSwitchRow(glassCard, "Seamless navigation bar",
-                "Extend frosted glass smoothly under the gesture pill",
+                "Extend the panel below the keys.",
                 cfg.seamlessNavBar, v -> saveBool(ColorOs17Prefs.KEY_SEAMLESS_NAV, v, false));
 
         // 4. Luminous Contour Glow
-        addSectionHeader("Luminous contour glow");
+        addSectionHeader("Lighting");
         LinearLayout contourCard = addGroupCard();
         addSwitchRow(contourCard, "Contour glow",
-                "ColorOS 17 specular bevel arcs & soft inner glass bloom",
+                "Light the edges of the glass.",
                 cfg.contourEnabled, v -> saveBool(ColorOs17Prefs.KEY_CONTOUR_ENABLED, v, false));
         addDivider(contourCard);
         addSliderRow(contourCard, "Contour intensity", 0, 100, cfg.contourIntensity, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_CONTOUR_INTENSITY, val, false));
         addDivider(contourCard);
-        addSwitchRow(contourCard, "Panel top contour rim",
-                "Trace the curved top keyboard boundary with specular light",
+        addSwitchRow(contourCard, "Panel edge",
+                "Highlight the top of the keyboard.",
                 cfg.panelTopGlowEnabled, v -> saveBool(ColorOs17Prefs.KEY_PANEL_TOP_GLOW, v, false));
         addDivider(contourCard);
-        addSwitchRow(contourCard, "Keycap & toolbar rims",
-                "Apply ColorOS contour lighting to keys and circular buttons",
+        addSwitchRow(contourCard, "Key and toolbar edges",
+                "Highlight individual buttons.",
                 cfg.keyContourEnabled, v -> saveBool(ColorOs17Prefs.KEY_KEY_CONTOUR, v, false));
 
         // 5. Enter / Search Button
         addSectionHeader("Enter & search button");
         LinearLayout enterCard = addGroupCard();
         boolean colorfulEnter = cfg.enterAccentMode != ColorOs17Prefs.ACCENT_MATCH_KEYS;
-        addSwitchRow(enterCard, "Colorful Enter / Search button",
-                "Use accent color on Enter/Search; turn off for normal key glass",
+        addSwitchRow(enterCard, "Accent the action key",
+                "Use color for Enter and Search.",
                 colorfulEnter, v -> saveInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE,
                         v ? ColorOs17Prefs.ACCENT_MONET : ColorOs17Prefs.ACCENT_MATCH_KEYS, true));
         addDivider(enterCard);
@@ -321,43 +323,43 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSwatchRow(enterCard, cfg.enterCustomColor);
         addDivider(enterCard);
         addSwitchRow(enterCard, "ColorOS vibrancy boost",
-                "Enhance wallpaper Monet chroma via HCT tone curve",
+                "Make the wallpaper accent more vivid.",
                 cfg.enterMonetBoost, v -> saveBool(ColorOs17Prefs.KEY_ENTER_MONET_BOOST, v, true));
 
         // 6. Motion, Popups & Haptics
         addSectionHeader("Motion, popups & haptics");
         LinearLayout motionCard = addGroupCard();
         addSegmentRow(motionCard, "Key press popups",
-                new String[]{"Minimal Monochrome", "Stock Gboard"},
+                new String[]{"Glass", "Gboard"},
                 cfg.popupMode == ColorOs17Prefs.POPUP_STOCK ? 1 : 0,
                 idx -> saveInt(ColorOs17Prefs.KEY_POPUP_MODE,
                         idx == 1 ? ColorOs17Prefs.POPUP_STOCK : ColorOs17Prefs.POPUP_GLASS, false));
         addDivider(motionCard);
-        addSwitchRow(motionCard, "Neighbor key proximity glow",
-                "Adjacent keys illuminate toward your pressed key",
+        addSwitchRow(motionCard, "Nearby keys",
+                "Light nearby keys as you type.",
                 cfg.neighborGlowEnabled, v -> saveBool(ColorOs17Prefs.KEY_NEIGHBOR_GLOW, v, false));
         addDivider(motionCard);
-        addSwitchRow(motionCard, "120fps spring key press",
-                "Area-weighted squeeze and elastic rebound on tap",
+        addSwitchRow(motionCard, "Key motion",
+                "Gently press and release each key.",
                 cfg.springPressEnabled, v -> saveBool(ColorOs17Prefs.KEY_SPRING_PRESS, v, false));
         addDivider(motionCard);
         addSegmentRow(motionCard, "Spring feel",
                 new String[]{"Subtle", "Normal", "Bouncy"},
                 cfg.springStrength, idx -> saveInt(ColorOs17Prefs.KEY_SPRING_STRENGTH, idx, false));
         addDivider(motionCard);
-        addSwitchRow(motionCard, "Fingertip spotlight glow",
-                "AGSL radial light bloom under your finger on keypress",
+        addSwitchRow(motionCard, "Touch light",
+                "Follow your finger with a soft glow.",
                 cfg.spotlightEnabled, v -> saveBool(ColorOs17Prefs.KEY_SPOTLIGHT, v, false));
         addDivider(motionCard);
         boolean oplusSupported = OplusHaptics.isSupported(this);
-        addSwitchRow(motionCard, "OPPO O-Haptics (Waveform 490)",
+        addSwitchRow(motionCard, "OPPO haptics",
                 oplusSupported
-                        ? "Crisp ColorOS linear-motor keycap tick"
-                        : "OPlus linearmotor not detected on this device",
+                        ? "Feel a tick on each tap."
+                        : "Unavailable on this device.",
                 cfg.oplusHapticsEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPLUS_HAPTICS, v, false));
         addDivider(motionCard);
-        addSwitchRow(motionCard, "Respect battery saver & reduce motion",
-                "Automatically switch to low-power rendering when enabled",
+        addSwitchRow(motionCard, "Save power",
+                "Reduce effects in battery saver.",
                 cfg.respectPowerMode, v -> saveBool(ColorOs17Prefs.KEY_RESPECT_POWER_MODE, v, false));
     }
 
@@ -393,9 +395,9 @@ public final class ColorOs17SettingsActivity extends Activity {
         tv.setTextColor(uiDark ? 0x8AFFFFFF : 0x8A000000);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(18);
-        lp.bottomMargin = dp(8);
-        lp.setMarginStart(dp(16));
+        lp.topMargin = dp(INSET);
+        lp.bottomMargin = dp(SMALL);
+        lp.setMarginStart(dp(INSET));
         contentColumn.addView(tv, lp);
     }
 
@@ -403,7 +405,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         // Borderless rounded group card
-        card.setBackground(makeSquircle(uiDark ? 0xFF1A1A1A : 0xFFFFFFFF, dp(26)));
+        card.setBackground(makeSquircle(uiDark ? 0xFF1A1A1A : 0xFFFFFFFF, dp(LARGE)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         contentColumn.addView(card, lp);
@@ -414,8 +416,8 @@ public final class ColorOs17SettingsActivity extends Activity {
         View div = new View(this);
         div.setBackgroundColor(uiDark ? 0x1AFFFFFF : 0x12000000);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f)));
-        lp.setMarginStart(dp(20));
-        lp.setMarginEnd(dp(20));
+        lp.setMarginStart(dp(INSET));
+        lp.setMarginEnd(dp(INSET));
         card.addView(div, lp);
     }
 
@@ -423,7 +425,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(20), dp(16), dp(20), dp(16));
+        row.setPadding(dp(INSET), dp(INSET), dp(INSET), dp(INSET));
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -441,16 +443,16 @@ public final class ColorOs17SettingsActivity extends Activity {
             s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             s.setTypeface(fontRegular);
             s.setTextColor(uiDark ? 0x80FFFFFF : 0x80000000);
-            s.setPadding(0, dp(3), 0, 0);
+            s.setPadding(0, dp(TINY), 0, 0);
             texts.addView(s);
         }
 
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        textLp.setMarginEnd(dp(16));
+        textLp.setMarginEnd(dp(INSET));
         row.addView(texts, textLp);
 
         CouiSwitchView sw = new CouiSwitchView(this, checked, accentColor, uiDark);
-        row.addView(sw, new LinearLayout.LayoutParams(dp(48), dp(28)));
+        row.addView(sw, new LinearLayout.LayoutParams(dp(TARGET), dp(28)));
 
         View.OnClickListener toggle = v -> {
             boolean next = !sw.isChecked();
@@ -471,7 +473,7 @@ public final class ColorOs17SettingsActivity extends Activity {
             IntCallback onChange) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(20), dp(15), dp(20), dp(16));
+        wrap.setPadding(dp(INSET), dp(MEDIUM), dp(INSET), dp(INSET));
 
         TextView t = new TextView(this);
         t.setText(title);
@@ -482,8 +484,8 @@ public final class ColorOs17SettingsActivity extends Activity {
 
         LinearLayout segBar = new LinearLayout(this);
         segBar.setOrientation(LinearLayout.HORIZONTAL);
-        segBar.setBackground(makeSquircle(uiDark ? 0xFF28282C : 0xFFECEEF1, dp(26)));
-        segBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        segBar.setBackground(makeSquircle(uiDark ? 0xFF28282C : 0xFFECEEF1, dp(LARGE)));
+        segBar.setPadding(dp(TINY), dp(TINY), dp(TINY), dp(TINY));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         barLp.topMargin = dp(11);
@@ -534,7 +536,7 @@ public final class ColorOs17SettingsActivity extends Activity {
             IntCallback onChange) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(20), dp(15), dp(20), dp(13));
+        wrap.setPadding(dp(INSET), dp(MEDIUM), dp(INSET), dp(MEDIUM));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -559,7 +561,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         sb.setMax(Math.max(1, max - min));
         sb.setProgress(Math.max(0, Math.min(max - min, current - min)));
         sb.setSplitTrack(false);
-        sb.setPadding(dp(11), dp(4), dp(11), dp(4));
+        sb.setPadding(dp(11), dp(TINY), dp(11), dp(TINY));
 
         // Rounded 6dp capsule track and 22dp circular thumb
         GradientDrawable trackBg = new GradientDrawable();
@@ -611,7 +613,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         });
         LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sbLp.topMargin = dp(8);
+        sbLp.topMargin = dp(SMALL);
         wrap.addView(sb, sbLp);
 
         card.addView(wrap);
@@ -620,7 +622,7 @@ public final class ColorOs17SettingsActivity extends Activity {
     private void addSwatchRow(LinearLayout card, int selectedColor) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(20), dp(14), dp(20), dp(16));
+        wrap.setPadding(dp(INSET), dp(MEDIUM), dp(INSET), dp(INSET));
 
         TextView label = new TextView(this);
         label.setText("Custom color swatches");
@@ -634,7 +636,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = dp(12);
+        rowLp.topMargin = dp(MEDIUM);
 
         for (int color : CUSTOM_SWATCHES) {
             View dot = new View(this);
@@ -657,7 +659,7 @@ public final class ColorOs17SettingsActivity extends Activity {
                 }
             });
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(34), dp(34));
-            dlp.setMarginEnd(dp(12));
+            dlp.setMarginEnd(dp(MEDIUM));
             row.addView(dot, dlp);
         }
 
@@ -697,11 +699,6 @@ public final class ColorOs17SettingsActivity extends Activity {
         return Math.round(v * density);
     }
 
-    private int getStatusBarHeight() {
-        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        return resId > 0 ? getResources().getDimensionPixelSize(resId) : dp(34);
-    }
-
     private void configureSystemBars(int bgColor, boolean lightIcons) {
         try {
             Window window = getWindow();
@@ -734,6 +731,7 @@ public final class ColorOs17SettingsActivity extends Activity {
 
         private boolean checked;
         private float progress;
+        private android.animation.ValueAnimator animator;
 
         CouiSwitchView(Activity ctx, boolean initialChecked, int accentColor, boolean dark) {
             super(ctx);
@@ -751,7 +749,8 @@ public final class ColorOs17SettingsActivity extends Activity {
         }
 
         void setChecked(boolean value, boolean animate) {
-            this.checked = value;
+            if (animator "'!= null) animator.cancel();
+            this.checked = value;'"
             float target = value ? 1f : 0f;
             if (!animate) {
                 this.progress = target;
@@ -759,7 +758,8 @@ public final class ColorOs17SettingsActivity extends Activity {
                 return;
             }
             android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofFloat(progress, target);
-            anim.setDuration(180L);
+            animator = anim;
+            anim.setDuration(160L);
             anim.setInterpolator(new android.view.animation.DecelerateInterpolator(2f));
             anim.addUpdateListener(a -> {
                 progress = (Float) a.getAnimatedValue();
@@ -769,7 +769,14 @@ public final class ColorOs17SettingsActivity extends Activity {
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
+        protected void onDetachedFromWindow() {
+            if (animator "'!= null) animator.cancel();
+            progress = checked ? 1f : 0f;
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {'"
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
