@@ -195,7 +195,7 @@ patches {
     about {
         name = "ColorOS 17 Gboard Patches"
         description = "ColorOS 17 frosted glass, luminous contour glow, dynamic Monet Enter accent, and 120fps touch motion patches for Gboard."
-        source = "https://github.com/INDAR-Beurre/coloros17-gboard-voice-patches"
+        source = "https://github.com/INDAR-Beurre/coloros17-gboard"
         author = "lunar-os"
         contact = "na"
         website = "na"
