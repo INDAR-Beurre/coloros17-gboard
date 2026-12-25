@@ -36,7 +36,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
     private final boolean hasPadding;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint pressWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final GlowPaint neighborFill = new GlowPaint(0.52f);
     private final GlowPaint neighborRim = new GlowPaint(0.55f);
     private final Paint popupShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF shadowRectF = new RectF();
@@ -220,11 +219,11 @@ public final class CouiGlassKeyDrawable extends Drawable {
         int h = bottom - top;
         if (w <= 1 || h <= 1) return;
 
-        // Cap toolbar/side-bar circular pills to 43.5dp while keeping wide capsules full-width.
+        // Cap toolbar/side-bar circular pills to 40dp while keeping wide capsules full-width.
         // Never cap height on ROLE_CHIP so clipboard cards and multi-line chips keep full height.
         boolean isCirclePill = role == ROLE_CIRCLE_PILL && w <= Math.round(h * 2.25f);
         if (isCirclePill) {
-            int size = Math.min(Math.min(w, h), Math.round(43.5f * density));
+            int size = Math.min(Math.min(w, h), Math.round(40f * density));
             if (size > 0) {
                 left += (w - size) / 2;
                 top += (h - size) / 2;
@@ -232,7 +231,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
                 h = size;
             }
         } else if (role == ROLE_CIRCLE_PILL) {
-            int maxH = Math.round(44f * density);
+            int maxH = Math.round(40f * density);
             if (h > maxH) {
                 top += (h - maxH) / 2;
                 h = maxH;
@@ -279,12 +278,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
                 ensureClipPath(w, h, effRadius);
                 float lx = neighborLightX - left;
                 float ly = neighborLightY - top;
-                int fillAlpha = Math.round(neighborGlowProgress * (dark ? 54f : 72f));
-                int rimAlpha = Math.round(neighborGlowProgress * (dark ? 155f : 190f));
-
-                if (fillAlpha > 1) {
-                    canvas.drawPath(clipPath, neighborFill.position(lx, ly, neighborRadiusPx, Color.WHITE, fillAlpha));
-                }
+                int rimAlpha = Math.round(neighborGlowProgress * (dark ? 71f : 46f));
                 if (rimAlpha > 2) {
                     Paint neighborRimPaint = neighborRim.position(lx, ly, neighborRadiusPx * 0.92f, Color.WHITE, rimAlpha);
                     neighborRimPaint.setStyle(Paint.Style.STROKE);
@@ -354,7 +348,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
             int ow = right - left;
             int oh = bottom - top;
             if (role == ROLE_CIRCLE_PILL && ow <= Math.round(oh * 2.25f)) {
-                int size = Math.min(Math.min(ow, oh), Math.round(43.5f * density));
+                int size = Math.min(Math.min(ow, oh), Math.round(40f * density));
                 int cl = left + (ow - size) / 2;
                 int ct = top + (oh - size) / 2;
                 outline.setRoundRect(cl, ct, cl + size, ct + size, size * 0.5f);

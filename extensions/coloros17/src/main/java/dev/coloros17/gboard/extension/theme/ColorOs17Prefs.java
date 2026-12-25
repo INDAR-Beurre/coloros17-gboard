@@ -77,14 +77,14 @@ public final class ColorOs17Prefs {
     public static final String KEY_FONT_SCALE_PCT = "key_font_scale_pct";
     public static final String KEY_WRITING_TOOLS_GRADIENT = "writing_tools_gradient_enabled";
 
-    public static final int DEFAULT_BLUR_RADIUS = 56;
+    public static final int DEFAULT_BLUR_RADIUS = 48;
     public static final int DEFAULT_PANEL_OPACITY_AUTO = -1;
     public static final int DEFAULT_KEY_OPACITY_AUTO = -1;
-    public static final int DEFAULT_PANEL_CORNER_DP = 28;
-    public static final int DEFAULT_KEY_CORNER_DP = 11;
+    public static final int DEFAULT_PANEL_CORNER_DP = 24;
+    public static final int DEFAULT_KEY_CORNER_DP = 9;
     public static final int DEFAULT_CONTOUR_INTENSITY = 80;
     public static final int DEFAULT_CUSTOM_ENTER_COLOR = 0xFFFF2E93;
-    public static final int DEFAULT_SIDE_PADDING_DP = 5;
+    public static final int DEFAULT_SIDE_PADDING_DP = 1;
     public static final int DEFAULT_FONT_SCALE_PCT = 100;
 
     private static final AtomicInteger VERSION = new AtomicInteger(1);

@@ -185,7 +185,7 @@ public final class CouiActionKeyDrawable extends Drawable {
                 ensureClipPath(w, h, cornerRadiusPx);
                 float lx = neighborLightX - left;
                 float ly = neighborLightY - top;
-                int rimAlpha = Math.round(neighborGlowProgress * 150f);
+                int rimAlpha = Math.round(neighborGlowProgress * (dark ? 71f : 46f));
                 if (rimAlpha > 2) {
                     Paint neighborRimPaint = neighborRim.position(lx, ly, neighborRadiusPx * 0.92f, Color.WHITE, rimAlpha);
                     neighborRimPaint.setStyle(Paint.Style.STROKE);

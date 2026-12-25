@@ -138,7 +138,7 @@ public final class ColorOs17KeyboardRuntime {
             Bundle chip = v1.getBundle("chip_style");
             if (chip != null && chip.get("background") instanceof Icon background) {
                 background.setTintMode(PorterDuff.Mode.SRC_IN);
-                background.setTint(palette.dark ? 0xff303035 : 0xfffafafd);
+                background.setTint(palette.chipFill | 0xff000000);
             }
             Bundle title = v1.getBundle("title_style");
             Bundle subtitle = v1.getBundle("subtitle_style");
@@ -173,10 +173,12 @@ public final class ColorOs17KeyboardRuntime {
         try {
             ViewTreeObserver vto = panelView.getViewTreeObserver();
             if (vto == null || !vto.isAlive()) return;
+            WeakReference<View> weakPanel = new WeakReference<>(panelView);
             ViewTreeObserver.OnGlobalLayoutListener listener = () -> {
                 try {
-                    if (panelView.isAttachedToWindow() && panelView.getVisibility() == View.VISIBLE) {
-                        styleAccessPointsPanel(panelView);
+                    View panel = weakPanel.get();
+                    if (panel != null && panel.isAttachedToWindow() && panel.getVisibility() == View.VISIBLE) {
+                        styleAccessPointsPanel(panel);
                     }
                 } catch (Throwable ignored) {
                 }
@@ -1423,12 +1425,12 @@ public final class ColorOs17KeyboardRuntime {
         // Sort by existing left edge so user's custom drag order is always preserved
         Collections.sort(items, (a, b) -> Integer.compare(a.getLeft(), b.getLeft()));
 
-        // Even ~7dp gaps between right-side 43.5dp circles.
-        int slotW = Math.round(50.5f * density);
+        int slotW = Math.round(48f * density);
         int availW = barW - bar.getPaddingLeft() - bar.getPaddingRight();
         if (count * slotW > availW) {
-            slotW = Math.max(Math.round(44.5f * density), availW / count);
+            slotW = Math.max(Math.round(48f * density), availW / count);
         }
+        if (slotW * count > availW) return;
         int rightEdge = barW - bar.getPaddingRight() - Math.round(4.0f * density);
         int startX = Math.max(bar.getPaddingLeft(), rightEdge - count * slotW);
 
@@ -1652,7 +1654,7 @@ public final class ColorOs17KeyboardRuntime {
     }
 
     private static void normalizeKeyVisualInset(Rect inset, int role, float density) {
-        int side = role == CouiGlassKeyDrawable.ROLE_SPACE ? 0 : Math.round(2.65f * density);
+        int side = role == CouiGlassKeyDrawable.ROLE_SPACE ? 0 : Math.round(2.75f * density);
         inset.left = inset.right = side;
         if (inset.top == 0 && inset.bottom == 0 && role != CouiGlassKeyDrawable.ROLE_SPACE) {
             inset.top = inset.bottom = Math.round(5f * density);
@@ -2047,7 +2049,7 @@ public final class ColorOs17KeyboardRuntime {
                 boolean atSign = "@".contentEquals(tv.getText());
                 if (punctuation || atSign) {
                     state.labelOffsets.putIfAbsent(tv, tv.getTranslationY());
-                    tv.setTranslationY(state.labelOffsets.get(tv) - tv.getTextSize() * (atSign ? 0.08f : 0.24f));
+                    tv.setTranslationY(state.labelOffsets.get(tv) - tv.getTextSize() * (atSign ? 0.04f : ".".contentEquals(tv.getText()) ? 0.34f : 0.28f));
                 } else {
                     Float offset = state.labelOffsets.remove(tv);
                     if (offset != null) tv.setTranslationY(offset);
@@ -2283,8 +2285,6 @@ public final class ColorOs17KeyboardRuntime {
             } else {
                 iconType = CouiVectorIcons.ICON_SHIFT;
             }
-            // Visually center inside the narrower Shift keycap (inset.right has +5.3dp extra gap)
-            img.setTranslationX(-2.65f * density);
             state.shiftIconCanary = new WeakReference<>(img);
         } else if (isNavBackIcon(img)) {
             iconType = CouiVectorIcons.ICON_BACK_ARROW;
@@ -2294,8 +2294,6 @@ public final class ColorOs17KeyboardRuntime {
                 iconType = CouiVectorIcons.ICON_EMOJI;
             } else if (desc.contains("delete") || desc.contains("backspace")) {
                 iconType = CouiVectorIcons.ICON_BACKSPACE;
-                // Visually center inside the narrower Backspace keycap (inset.left has +5.3dp extra gap)
-                img.setTranslationX(2.65f * density);
             } else {
                 // Fallback identification for bottom-row Emoji key (.keytop.for-bottom-key without .dark)
                 if (img.getParent() instanceof View parent) {
@@ -2500,7 +2498,6 @@ public final class ColorOs17KeyboardRuntime {
         if (!state.replacedIconDrawables.isEmpty()) {
             for (Map.Entry<ImageView, Drawable> e : state.replacedIconDrawables.entrySet()) {
                 try {
-                    e.getKey().setTranslationX(0f);
                     e.getKey().setImageDrawable(e.getValue());
                 } catch (Throwable ignored) {
                 }

@@ -123,100 +123,27 @@ public final class ColorOs17Palette {
 
         int enterAccent = resolveEnterAccent(context, cfg, dark);
         boolean enterMatchesKeys = cfg.enterAccentMode == ColorOs17Prefs.ACCENT_MATCH_KEYS;
-        int enterFg = enterMatchesKeys
-                ? (dark ? 0xFFF5F6FA : 0xFF20232B)
+        int primary = dark ? 0xFFF2F4F8 : 0xFF181B22;
+        int enterFg = enterMatchesKeys ? primary
                 : cfg.enterAccentMode == ColorOs17Prefs.ACCENT_COUI_BLUE ? Color.WHITE
                 : HctColorUtil.contrastForeground(enterAccent);
 
-        if (dark) {
-            // Smoked dark obsidian panel and translucent keys so the top/bottom contour bevel reads cleanly.
-            int panelAlpha = solid ? 255
-                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 220);
-            int letterAlpha = solid ? 255
-                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 42);
-            int modAlpha = solid ? 255 : Math.min(255, Math.max(20, Math.round(letterAlpha * 1.36f)));
-            int spaceAlpha = solid ? 255 : Math.max(26, Math.round(letterAlpha * 0.96f));
-            int pillAlpha = solid ? 255 : Math.max(22, Math.round(letterAlpha * 0.88f));
+        int panel = surface(dark ? 0xD4121419 : 0xDBE3E6EC, solid, cfg.panelOpacity);
+        int letters = surface(dark ? 0xCC2F343E : 0xF7FFFFFF, solid, cfg.keyOpacity);
+        int modifier = surface(dark ? 0xD121242C : 0xEBD1D6E0, solid, cfg.keyOpacity);
+        int toolbar = surface(dark ? 0xCC2A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
+        int chip = surface(dark ? 0xD62A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
+        int popup = surface(dark ? 0xF5282C36 : 0xFCFFFFFF, solid, -1);
+        float edge = (dark ? 0.095f : 0.0625f) * contourScale;
+        return new ColorOs17Palette(dark, tier, panel, letters, modifier,
+                dark ? 0xFF474E5E : Color.WHITE, letters, toolbar, chip, popup, enterAccent, enterFg,
+                primary, dark ? 0xFFA4ABBC : 0xFF505666,
+                (dark ? 0.15f : 0.75f) * contourScale, 0f, edge, 0f, edge, 0f, edge, 0, cfg.version);
+    }
 
-            int panelFill = Color.argb(panelAlpha, 0x18, 0x19, 0x1E);
-            int letterFill = solid ? 0xFF28282C : Color.argb(letterAlpha, 0xF5, 0xF6, 0xFA);
-            int modFill = solid ? 0xFF41444E : Color.argb(modAlpha, 0xF0, 0xF2, 0xF8);
-            int modActiveFill = solid ? 0xFF34343A : Color.argb(Math.min(68, letterAlpha + 14), 0xF5, 0xF6, 0xFA);
-            int spaceFill = solid ? 0xFF27272B : Color.argb(spaceAlpha, 0xF5, 0xF6, 0xFA);
-            int pillFill = solid ? 0xFF232327 : Color.argb(pillAlpha, 0xF5, 0xF6, 0xFA);
-            int chipFill = solid ? 0xFF232327 : Color.argb(Math.max(22, Math.round(letterAlpha * 0.82f)), 0xF5, 0xF6, 0xFA);
-            int popupFill = solid ? 0xFF2E2E34 : 0xEB222228;
-
-            return new ColorOs17Palette(
-                    true,
-                    tier,
-                    panelFill,
-                    letterFill,
-                    modFill,
-                    modActiveFill,
-                    spaceFill,
-                    pillFill,
-                    chipFill,
-                    popupFill,
-                    enterAccent,
-                    enterFg,
-                    0xFFF5F6FA,
-                    0x9EFFFFFF,
-                    (solid ? 0.12f : 0.22f) * contourScale,
-                    (solid ? 0.02f : 0.032f) * contourScale,
-                    (solid ? 0.075f : 0.115f) * contourScale,
-                    (solid ? 0.025f : 0.055f) * contourScale,
-                    (solid ? 0.085f : 0.115f) * contourScale,
-                    (solid ? 0.03f : 0.055f) * contourScale,
-                    (solid ? 0.08f : 0.145f) * contourScale,
-                    0x2A000000,
-                    cfg.version
-            );
-        } else {
-            // Light frosted glass tokens.
-            int panelAlpha = solid ? 255
-                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 232);
-            int letterAlpha = solid ? 255
-                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 249);
-            int modAlpha = solid ? 255 : Math.max(120, Math.round(letterAlpha * 0.82f));
-            int spaceAlpha = solid ? 255 : Math.min(244, letterAlpha + 6);
-            int pillAlpha = solid ? 255 : Math.max(180, Math.round(letterAlpha * 0.94f));
-
-            int panelFill = Color.argb(panelAlpha, 0xE2, 0xE5, 0xEB);
-            int letterFill = Color.argb(letterAlpha, 0xFF, 0xFF, 0xFF);
-            int modFill = solid ? 0xFFC9CFD9 : Color.argb(modAlpha, 0xC4, 0xCB, 0xD6);
-            int modActiveFill = solid ? 0xFFFFFFFF : Color.argb(245, 0xFF, 0xFF, 0xFF);
-            int spaceFill = Color.argb(spaceAlpha, 0xFF, 0xFF, 0xFF);
-            int pillFill = Color.argb(pillAlpha, 0xFF, 0xFF, 0xFF);
-            int chipFill = Color.argb(Math.max(150, Math.round(letterAlpha * 0.88f)), 0xFF, 0xFF, 0xFF);
-            int popupFill = solid ? 0xFFFFFFFF : 0xF5FFFFFF;
-
-            return new ColorOs17Palette(
-                    false,
-                    tier,
-                    panelFill,
-                    letterFill,
-                    modFill,
-                    modActiveFill,
-                    spaceFill,
-                    pillFill,
-                    chipFill,
-                    popupFill,
-                    enterAccent,
-                    enterFg,
-                    0xFF20232B,
-                    0x8A000000,
-                    (solid ? 0.25f : 0.62f) * contourScale,
-                    (solid ? 0.04f : 0.14f) * contourScale,
-                    (solid ? 0.30f : 0.65f) * contourScale,
-                    (solid ? 0.04f : 0.12f) * contourScale,
-                    (solid ? 0.34f : 0.70f) * contourScale,
-                    (solid ? 0.04f : 0.13f) * contourScale,
-                    (solid ? 0.16f : 0.28f) * contourScale,
-                    0x14000000,
-                    cfg.version
-            );
-        }
+    private static int surface(int color, boolean solid, int opacity) {
+        if (solid) return color | 0xFF000000;
+        return opacity < 0 ? color : (color & 0x00FFFFFF) | (percentToAlpha(opacity) << 24);
     }
 
     private static int percentToAlpha(int percent) {

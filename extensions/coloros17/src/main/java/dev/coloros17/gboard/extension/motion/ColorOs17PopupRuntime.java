@@ -24,7 +24,7 @@ import dev.coloros17.gboard.extension.theme.CouiTypefaceLoader;
  */
 public final class ColorOs17PopupRuntime {
     private static final DecelerateInterpolator MINIMAL_POP_INTERPOLATOR = new DecelerateInterpolator(1.8f);
-    private static final long REVEAL_MS = 100L;
+    private static final long REVEAL_MS = 90L;
     private static final WeakHashMap<View, Boolean> SHOWING = new WeakHashMap<>();
     private static final View.OnAttachStateChangeListener DETACH = new View.OnAttachStateChangeListener() {
         @Override public void onViewAttachedToWindow(View view) {}

@@ -262,8 +262,19 @@ public final class CouiContourShaderEngine {
             int shadowColor) {
         if (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE) {
             Paint fill = KEY_FILL.get();
+            fill.setStyle(Paint.Style.FILL);
             fill.setColor(fillArgb);
             canvas.drawRoundRect(0, 0, width, height, topRadiusPx, topRadiusPx, fill);
+            if (lineAlpha > 0.005f) {
+                float stroke = Math.max(1f, 0.5f * density);
+                float inset = stroke * 0.5f;
+                float radius = Math.max(0f, topRadiusPx - inset);
+                fill.setStyle(Paint.Style.STROKE);
+                fill.setStrokeWidth(stroke);
+                fill.setColor(dark || style == STYLE_ACTION ? Color.WHITE : 0xff101420);
+                fill.setAlpha(Math.round(255f * clamp01(lineAlpha)));
+                canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, fill);
+            }
             return;
         }
         int drawH = height;

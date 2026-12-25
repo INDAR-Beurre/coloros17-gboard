@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 
-import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
+
 
 /**
  * ViewOverlay drawable that renders the top rounded contour rim and subtle inward glow
@@ -59,22 +59,17 @@ public final class CouiPanelContourDrawable extends Drawable {
         int totalH = b.height();
         if (w <= 4 || totalH <= 4) return;
 
-        // Only rasterize the top strip where top rounded corners and inward top glow live.
-        // Generous strip height ensures the top glow fades cleanly to 0.000 well before the bottom!
-        int stripH = Math.min(totalH, Math.max(Math.round(topRadiusPx * 2.2f), Math.round(density * 60f)));
-
+        float stroke = Math.max(1f, density);
+        float r = Math.max(0, topRadiusPx - stroke * 0.5f);
         int saved = canvas.save();
-        canvas.translate(b.left, b.top);
-        try {
-            CouiContourShaderEngine.drawHardwareOrCached(
-                    canvas, paint, w, stripH, topRadiusPx, 0f, density,
-                    CouiContourShaderEngine.STYLE_PANEL_TOP,
-                    Color.TRANSPARENT, lineAlpha, innerGlowAlpha, dark, 0);
-        } catch (Throwable ignored) {
-            // Never escape overlay draw
-        } finally {
-            canvas.restoreToCount(saved);
-        }
+        canvas.clipRect(b.left, b.top, b.right, b.top + topRadiusPx + stroke);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        paint.setColor(Color.WHITE);
+        paint.setAlpha(Math.min(255, Math.round(255 * lineAlpha)));
+        canvas.drawRoundRect(b.left + stroke / 2, b.top + stroke / 2, b.right - stroke / 2,
+                b.bottom, r, r, paint);
+        canvas.restoreToCount(saved);
     }
 
     @Override

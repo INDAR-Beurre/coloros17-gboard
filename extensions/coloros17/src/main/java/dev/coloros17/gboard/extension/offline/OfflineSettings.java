@@ -39,9 +39,15 @@ public final class OfflineSettings {
     public OfflineSettings(Activity activity, LinearLayout card, boolean dark, int accent) {
         this.activity = activity;
         directory = OfflineRambler.directory(activity);
-        this.accent = accent;
-        primary = dark ? 0xffeeeeee : 0xff202024;
-        int secondary = dark ? 0xffb4b5bd : 0xff555963;
+        this.accent = dark ? 0xff5e9bff : 0xff2965db;
+        android.graphics.drawable.GradientDrawable divider = new android.graphics.drawable.GradientDrawable();
+        divider.setColor(dark ? 0x20ffffff : 0x14101420);
+        divider.setSize(-1, Math.max(1, dp(1) / 2));
+        card.setDividerDrawable(divider);
+        card.setDividerPadding(dp(INSET));
+        card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+        primary = dark ? 0xfff2f4f8 : 0xff181b22;
+        int secondary = dark ? 0xffa4abbc : 0xff505666;
         status = row(card, secondary, null);
         status.setTextSize(14);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -67,7 +73,7 @@ public final class OfflineSettings {
             }
             refresh();
         });
-        remove = row(card, dark ? 0xffff9e98 : 0xffad2824, v -> new AlertDialog.Builder(activity)
+        remove = row(card, dark ? 0xffff6b6b : 0xffc93538, v -> new AlertDialog.Builder(activity)
                 .setMessage("Remove the offline speech pack from this device?")
                 .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, i) -> remove()).show());
         action = row(card, secondary, v -> {

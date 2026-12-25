@@ -32,10 +32,10 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
     private final int[] locScratch = new int[2];
     private final int[] keyLocScratch = new int[2];
 
-    private static final float PRESS = 0.125f;
-    private static final float RELEASE = 0.24f;
-    private static final float ELASTIC_RELEASE = 0.30f;
-    private static final float FADE = 0.25f;
+    private static final float PRESS = 0.118f;
+    private static final float RELEASE = 0.20f;
+    private static final float ELASTIC_RELEASE = 0.225f;
+    private static final float FADE = 0.16f;
     private final List<View> lightSources = new ArrayList<>(4);
     private float durationScale = 1f;
     private boolean frameScheduled;
@@ -161,9 +161,10 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
                 state.springActive = true;
             } else {
                 state.scaleTarget = 1.0f;
-                state.scaleResponse = springStrength == ColorOs17Prefs.SPRING_BOUNCY ? ELASTIC_RELEASE : RELEASE;
-                state.scaleBounce = springStrength == ColorOs17Prefs.SPRING_SUBTLE ? 0.18f
-                        : (springStrength == ColorOs17Prefs.SPRING_BOUNCY ? 0.44f : 0.30f);
+                state.scaleResponse = springStrength == ColorOs17Prefs.SPRING_BOUNCY ? ELASTIC_RELEASE
+                : springStrength == ColorOs17Prefs.SPRING_SUBTLE ? 0.19f : RELEASE;
+                state.scaleBounce = springStrength == ColorOs17Prefs.SPRING_SUBTLE ? 0.10f
+                        : (springStrength == ColorOs17Prefs.SPRING_BOUNCY ? 0.32f : 0.20f);
                 state.springActive = true;
             }
         } else {
@@ -230,7 +231,7 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
         }
 
         // Tight neighborhood (~1-2 immediately adjacent keys) instead of sprawling across the board
-        float radiusPx = 76f * density;
+        float radiusPx = 64f * density;
         neighborScratch.clear();
         ColorOs17KeyboardRuntime.collectNeighborKeyViews(
                 pressedKey, lightScreenX, lightScreenY, radiusPx, neighborScratch);
@@ -288,9 +289,10 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
         st.pressed = false;
         st.castsLight = false;
         st.scaleTarget = 1.0f;
-        st.scaleResponse = springStrength == ColorOs17Prefs.SPRING_BOUNCY ? ELASTIC_RELEASE : RELEASE;
-        st.scaleBounce = springStrength == ColorOs17Prefs.SPRING_SUBTLE ? 0.18f
-                : (springStrength == ColorOs17Prefs.SPRING_BOUNCY ? 0.44f : 0.30f);
+        st.scaleResponse = springStrength == ColorOs17Prefs.SPRING_BOUNCY ? ELASTIC_RELEASE
+                : springStrength == ColorOs17Prefs.SPRING_SUBTLE ? 0.19f : RELEASE;
+        st.scaleBounce = springStrength == ColorOs17Prefs.SPRING_SUBTLE ? 0.10f
+                : (springStrength == ColorOs17Prefs.SPRING_BOUNCY ? 0.32f : 0.20f);
         st.springActive = true;
 
         st.spotTarget = 0.0f;
@@ -311,25 +313,7 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
     }
 
     private static float computeCouiPressTargetScale(int width, int height, float density, int strength) {
-        float w = (float) width;
-        float h = (float) height;
-        float minArea = 24f * density * 24f * density;
-        float maxArea = 150f * density * 150f * density;
-        float areaProgress = clamp01((w * h - minArea) / Math.max(1f, maxArea - minArea));
-        float easedArea = 1f - (1f - areaProgress) * (1f - areaProgress) * (1f - areaProgress);
-        float areaScale = 0.89f + 0.08f * easedArea;
-
-        float aspect = Math.max(w, h) / Math.max(1f, Math.min(w, h));
-        float target;
-        if (aspect > 2.0f) {
-            float ap = clamp01((aspect - 2f) / 10f);
-            float easedAspect = 1f - (1f - ap) * (1f - ap) * (1f - ap);
-            float aspectScale = 0.91f + 0.07f * easedAspect;
-            target = (areaScale + aspectScale) * 0.5f;
-        } else {
-            target = areaScale;
-        }
-
+        float target = width >= 64 * density || width > 1.4f * height ? 0.96f : 0.94f;
         float delta = 1f - target;
         if (strength == ColorOs17Prefs.SPRING_SUBTLE) {
             delta *= 0.62f;
