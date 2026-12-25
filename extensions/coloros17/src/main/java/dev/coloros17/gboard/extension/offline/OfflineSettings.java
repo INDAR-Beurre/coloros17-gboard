@@ -5,7 +5,12 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.ProgressBar;
+import android.widget.Switch;
+import dev.coloros17.gboard.extension.theme.CouiTypefaceLoader;
+import static dev.coloros17.gboard.extension.theme.Spacing.*;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -25,16 +30,33 @@ public final class OfflineSettings {
     private static volatile int percent;
     private final Activity activity;
     private final File directory;
-    private final TextView status, compact, accurate, prefer, remove, action;
+    private final TextView status, compact, accurate, remove, action;
+    private final Switch prefer;
+    private final ProgressBar progress;
+    private final int primary, accent;
     private final Runnable refresh = this::refresh;
 
     public OfflineSettings(Activity activity, LinearLayout card, boolean dark, int accent) {
         this.activity = activity;
         directory = OfflineRambler.directory(activity);
-        status = row(card, dark ? 0xffeeeeee : 0xff202020, null);
-        compact = row(card, accent, v -> confirm(SpeechPack.COMPACT));
-        accurate = row(card, accent, v -> confirm(SpeechPack.ACCURATE));
-        prefer = row(card, accent, v -> {
+        this.accent = accent;
+        primary = dark ? 0xffeeeeee : 0xff202024;
+        int secondary = dark ? 0xffb4b5bd : 0xff555963;
+        status = row(card, secondary, null);
+        status.setTextSize(14);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        progress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+        LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(-1, dp(SMALL));
+        track.setMargins(dp(INSET), 0, dp(INSET), 0);
+        card.addView(progress, track);
+        compact = row(card, primary, v -> confirm(SpeechPack.COMPACT));
+        accurate = row(card, primary, v -> confirm(SpeechPack.ACCURATE));
+        prefer = new Switch(activity);
+        prefer.setText("Prefer on-device even when online");
+        prefer.setSwitchPadding(dp(MEDIUM));
+        configureRow(card, prefer, primary);
+        prefer.setOnClickListener(v -> {
             File flag = OfflineRambler.preferLocal(directory);
             try {
                 if (flag.exists()) Files.delete(flag.toPath());
@@ -45,10 +67,10 @@ public final class OfflineSettings {
             }
             refresh();
         });
-        remove = row(card, accent, v -> new AlertDialog.Builder(activity)
+        remove = row(card, dark ? 0xffff9e98 : 0xffad2824, v -> new AlertDialog.Builder(activity)
                 .setMessage("Remove the offline speech pack from this device?")
                 .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, i) -> remove()).show());
-        action = row(card, accent, v -> {
+        action = row(card, secondary, v -> {
             Thread pending = installing;
             if (pending != null) {
                 pending.interrupt();
@@ -73,17 +95,38 @@ public final class OfflineSettings {
 
     private TextView row(LinearLayout parent, int color, View.OnClickListener click) {
         TextView text = new TextView(activity);
-        int pad = Math.round(16 * activity.getResources().getDisplayMetrics().density);
-        text.setTextSize(15);
-        text.setPadding(pad, pad, pad, pad);
-        text.setMinHeight(3 * pad);
-        text.setTextColor(color);
+        configureRow(parent, text, color);
         if (click != null) {
             text.setOnClickListener(click);
             text.setFocusable(true);
         }
-        parent.addView(text, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         return text;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private void configureRow(LinearLayout parent, TextView text, int color) {
+        text.setTypeface(CouiTypefaceLoader.getKeyTypeface());
+        text.setTextSize(16);
+        text.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        text.setPaddingRelative(dp(INSET), dp(SMALL), dp(INSET), dp(SMALL));
+        text.setMinHeight(dp(TARGET));
+        text.setTextColor(color);
+        parent.addView(text, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void bindPack(TextView row, SpeechPack pack, SpeechPack installed, boolean busy) {
+        boolean selected = installed == pack;
+        row.setVisibility(busy ? View.GONE : View.VISIBLE);
+        if (busy) return;
+        row.setText(pack.label + (selected ? "   ✓" : ""));
+        row.setContentDescription((selected ? "Installed, " : "Download ") + pack.label);
+        row.setSelected(selected);
+        row.setClickable("'!selected);
+        row.setFocusable(!selected);
+        row.setTextColor(selected ? accent : primary);'"
     }
 
     private void refresh() {
@@ -91,19 +134,19 @@ public final class OfflineSettings {
         SpeechPack pack = SpeechPack.installed(directory);
         boolean local = OfflineRambler.preferLocal(directory).exists();
         boolean busy = installing != null;
-        String state = pack == null ? "Download one pack for English, German and French."
-                : pack.label + (local ? " · On-device preferred" : " · Automatic offline fallback");
-        status.setText(state + "\n" + (message != null ? message + (busy ? "  " + percent + "%" : "")
-                : "Rambler keeps its light bar. Local dictation formats numbers, lists and corrections on this phone."));
-        compact.setVisibility(busy || pack == SpeechPack.COMPACT ? View.GONE : View.VISIBLE);
-        accurate.setVisibility(busy || pack == SpeechPack.ACCURATE ? View.GONE : View.VISIBLE);
-        compact.setText("Download " + SpeechPack.COMPACT.label);
-        accurate.setText("Download " + SpeechPack.ACCURATE.label);
+        String state = pack == null ? "Choose a pack for English, German and French."
+                : local ? "On-device dictation is preferred." : "Ready for offline dictation.";
+        String notice = message;
+        status.setText(notice == null ? state : notice + (busy ? "  " + percent + "%" : ""));
+        progress.setVisibility(busy ? View.VISIBLE : View.GONE);
+        progress.setProgress(percent);
+        bindPack(compact, SpeechPack.COMPACT, pack, busy);
+        bindPack(accurate, SpeechPack.ACCURATE, pack, busy);
         prefer.setVisibility(pack == null || busy ? View.GONE : View.VISIBLE);
-        prefer.setText(local ? "Use Google when online" : "Prefer on-device even when online");
-        remove.setVisibility(pack == null || busy ? View.GONE : View.VISIBLE);
+        prefer.setChecked(local);
+        remove.setVisibility(prefer.getVisibility());
         remove.setText("Remove speech pack");
-        action.setText(busy ? "Cancel" : "Import a downloaded GGUF file");
+        action.setText(busy ? "Cancel" : "Import from file");
         if (busy && status.isAttachedToWindow()) status.postDelayed(refresh, 400);
     }
 
