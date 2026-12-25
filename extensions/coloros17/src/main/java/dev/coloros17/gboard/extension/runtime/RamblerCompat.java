@@ -59,10 +59,6 @@ final class RamblerCompat {
         return findSlot(header, RIGHT_SLOT);
     }
 
-    static View findCloseSlot(View header) {
-        return findSlot(header, LEFT_SLOT);
-    }
-
     static boolean isInLeftSlot(View view) {
         View current = view;
         for (int depth = 0; depth < MAX_SLOT_DEPTH && current != null; depth++) {

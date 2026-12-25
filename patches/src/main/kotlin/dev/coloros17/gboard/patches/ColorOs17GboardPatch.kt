@@ -74,6 +74,28 @@ internal val colorOs17UiPatch = patch(
         check(constant.opcode == Opcode.CONST_4 && (constant as OneRegisterInstruction).registerA == temp)
         val mode = (constant as NarrowLiteralInstruction).narrowLiteral
         check(temp != light && temp != dark && maxOf(light, dark) <= 15)
+
+        // The diamond shader has its own white-to-accent blend. Override only its output,
+        // before the color is widened to a long. Insert the later hook first to keep indices stable.
+        val blend = code.indices.single { i ->
+            val ref = (code[i] as? ReferenceInstruction)?.reference as? MethodReference
+            code[i].opcode == Opcode.INVOKE_STATIC && ref?.returnType == "I" &&
+                ref.parameterTypes.map { it.toString() } == listOf("I", "I", "F") &&
+                code[i + 1].opcode == Opcode.MOVE_RESULT && code[i + 2].opcode == Opcode.INT_TO_LONG
+        }
+        val white = code[blend - 1]
+        check(white.opcode == Opcode.CONST_4 && (white as NarrowLiteralInstruction).narrowLiteral == -1 &&
+            (white as OneRegisterInstruction).registerA == (code[blend] as Instruction35c).registerC)
+        val color = (code[blend + 1] as OneRegisterInstruction).registerA
+        // The first blend input is no longer needed after the call, so it can hold the View.
+        val scratch = (code[blend] as Instruction35c).registerC
+        check(blend > colors.last() && scratch != color && maxOf(scratch, color) <= 15)
+        bar.addInstructions(blend + 2, """
+            move-object/from16 v$scratch, p0
+            invoke-static {v$scratch, v$color}, $KEYBOARD_RUNTIME->ramblerSparkleColor(Landroid/view/View;I)I
+            move-result v$color
+        """.trimIndent())
+
         bar.addInstructions(colors.last() + 2, """
             move-object/from16 v$temp, p0
             invoke-static {v$temp, v$light, v$dark}, $KEYBOARD_RUNTIME->tintRambler(Landroid/view/View;[I[I)V

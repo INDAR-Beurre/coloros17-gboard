@@ -3,7 +3,6 @@ package dev.coloros17.gboard.extension.runtime;
 import android.content.Context;
 import android.os.Bundle;
 import android.graphics.drawable.Icon;
-import android.graphics.drawable.GradientDrawable;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -89,6 +88,16 @@ public final class ColorOs17KeyboardRuntime {
                     (Color.green(accent) + 255) / 2, (Color.blue(accent) + 255) / 2);
         } catch (RuntimeException ignored) {
         }
+    }
+
+    /** Keep the diamonds neutral. The native shader supplies their opacity and soft edges. */
+    public static int ramblerSparkleColor(View view, int nativeColor) {
+        try {
+            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(view.getContext());
+            if (cfg.enabled && cfg.ramblerMode != ColorOs17Prefs.BAR_WALLPAPER) return Color.WHITE;
+        } catch (RuntimeException ignored) {
+        }
+        return nativeColor;
     }
 
     private static int ramblerAccent(Context context, ColorOs17Prefs.Config cfg) {
@@ -930,15 +939,11 @@ public final class ColorOs17KeyboardRuntime {
         if (ramblerConfirmSlot != null) {
             releaseToGboard(ramblerConfirmSlot, palette.primaryText, state);
             View host = state.lightBarHost == null ? null : state.lightBarHost.get();
-            if (host != null) {
-                if (cfg.ramblerMode != ColorOs17Prefs.BAR_WALLPAPER) {
-                    int accent = ramblerAccent(host.getContext(), cfg);
-                    int foreground = cfg.ramblerMode == ColorOs17Prefs.BAR_BLUE
-                            ? Color.WHITE : HctColorUtil.contrastForeground(accent);
-                    tintConfirm(ramblerConfirmSlot, accent, foreground, state);
-                }
-                state.voiceStyles.fade(host, palette.panelFill, density,
-                        ramblerConfirmSlot, RamblerCompat.findCloseSlot(headerArea));
+            if (host != null && cfg.ramblerMode != ColorOs17Prefs.BAR_WALLPAPER) {
+                int accent = ramblerAccent(host.getContext(), cfg);
+                int foreground = cfg.ramblerMode == ColorOs17Prefs.BAR_BLUE
+                        ? Color.WHITE : HctColorUtil.contrastForeground(accent);
+                tintConfirm(ramblerConfirmSlot, accent, foreground, state);
             }
         }
         applyBodySidePadding(state, cfg.sidePaddingDp, density);
@@ -1194,10 +1199,6 @@ public final class ColorOs17KeyboardRuntime {
         final Map<View, int[]> pulses = new IdentityHashMap<>();
         final Map<View, Boolean> pulseSeen = new IdentityHashMap<>();
         final Map<View, android.graphics.Paint> pulsePaints = new IdentityHashMap<>();
-        GradientDrawable fade;
-        Drawable overlay;
-        View owner;
-        int fadeColor;
 
         void tint(ImageView image, int color) {
             original.put(image, image.getImageTintList());
@@ -1242,24 +1243,7 @@ public final class ColorOs17KeyboardRuntime {
             }
         }
 
-        void fade(View host, int color, float density, View... buttons) {
-            if (fade == null || color != fadeColor) {
-                fadeColor = color;
-                fade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[]{color & 0x00ffffff, (color & 0x00ffffff) | 0x40000000, color | 0xff000000});
-            }
-            int h = host.getHeight();
-            fade.setBounds(0, Math.max(0, h - Math.round(14 * density)), host.getWidth(), h);
-            owner = host;
-            overlay = new FadeAroundButtons(fade, host, buttons, 21 * density);
-            overlay.setBounds(0, 0, host.getWidth(), h);
-            host.getOverlay().add(overlay);
-        }
-
         void restore() {
-            if (owner != null) owner.getOverlay().remove(overlay);
-            overlay = null;
-            owner = null;
             for (Map.Entry<ImageView, ColorStateList> entry : original.entrySet()) {
                 ImageView image = entry.getKey();
                 if (image.getImageTintList() == installed.get(image)) image.setImageTintList(entry.getValue());
@@ -1285,43 +1269,6 @@ public final class ColorOs17KeyboardRuntime {
             pulses.clear();
             pulseSeen.clear();
             pulsePaints.clear();
-        }
-    }
-
-    /** An overlay draws above the bar's buttons, so leave their discs out of the fade. */
-    private static final class FadeAroundButtons extends Drawable {
-        private final Drawable fade;
-        private final android.graphics.Path discs = new android.graphics.Path();
-
-        FadeAroundButtons(Drawable fade, View host, View[] buttons, float maxRadius) {
-            this.fade = fade;
-            int[] origin = new int[2];
-            int[] at = new int[2];
-            host.getLocationInWindow(origin);
-            for (View button : buttons) {
-                if (button == null) continue;
-                button.getLocationInWindow(at);
-                discs.addCircle(at[0] - origin[0] + button.getWidth() / 2f, at[1] - origin[1] + button.getHeight() / 2f,
-                        Math.min(maxRadius, Math.min(button.getWidth(), button.getHeight()) / 2f),
-                        android.graphics.Path.Direction.CW);
-            }
-        }
-
-        @Override public void draw(android.graphics.Canvas canvas) {
-            int saved = canvas.save();
-            if (Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(discs);
-            fade.draw(canvas);
-            canvas.restoreToCount(saved);
-        }
-
-        @Override public void setAlpha(int alpha) {
-        }
-
-        @Override public void setColorFilter(android.graphics.ColorFilter filter) {
-        }
-
-        @Override public int getOpacity() {
-            return android.graphics.PixelFormat.TRANSLUCENT;
         }
     }
 
