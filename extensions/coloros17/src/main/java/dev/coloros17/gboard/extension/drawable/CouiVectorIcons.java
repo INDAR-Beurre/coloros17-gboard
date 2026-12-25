@@ -29,6 +29,10 @@ public final class CouiVectorIcons {
     public static final int ICON_WRITING_TOOLS = 13;
     public static final int ICON_CLOSE = 14;
 
+    public static final int ICON_CLIPBOARD = 15;
+    public static final int ICON_STICKER = 16;
+    public static final int ICON_GIF = 17;
+
     private CouiVectorIcons() {
     }
 
@@ -167,6 +171,11 @@ public final class CouiVectorIcons {
                     case ICON_WRITING_TOOLS:
                         drawWritingTools(canvas, scale);
                         break;
+                    case ICON_CLIPBOARD:
+                    case ICON_STICKER:
+                    case ICON_GIF:
+                        drawTool(canvas, scale);
+                        break;
                     case ICON_CLOSE:
                         drawClose(canvas, scale);
                         break;
@@ -246,6 +255,58 @@ public final class CouiVectorIcons {
             }
             strokePaint.setPathEffect(null);
             fillPaint.setPathEffect(null);
+        }
+
+        private void drawTool(Canvas canvas, float s) {
+            canvas.scale(s, s);
+            strokePaint.setStrokeWidth(1.75f);
+            path.reset();
+            if (iconType == ICON_CLIPBOARD) {
+                canvas.drawRoundRect(9, 3, 15, 7, 1.7f, 1.7f, strokePaint);
+                path.moveTo(9, 5);
+                path.lineTo(8, 5);
+                path.quadTo(5, 5, 5, 8);
+                path.lineTo(5, 18);
+                path.quadTo(5, 21, 8, 21);
+                path.lineTo(16, 21);
+                path.quadTo(19, 21, 19, 18);
+                path.lineTo(19, 8);
+                path.quadTo(19, 5, 16, 5);
+                path.lineTo(15, 5);
+                canvas.drawLine(9, 11, 15, 11, strokePaint);
+                canvas.drawLine(9, 15, 14, 15, strokePaint);
+            } else if (iconType == ICON_STICKER) {
+                path.moveTo(8, 4);
+                path.lineTo(16, 4);
+                path.quadTo(20, 4, 20, 8);
+                path.lineTo(20, 14);
+                path.lineTo(14, 20);
+                path.lineTo(8, 20);
+                path.quadTo(4, 20, 4, 16);
+                path.lineTo(4, 8);
+                path.quadTo(4, 4, 8, 4);
+                path.moveTo(14, 20);
+                path.lineTo(14, 17);
+                path.quadTo(14, 14, 17, 14);
+                path.lineTo(20, 14);
+                canvas.drawCircle(9, 9, 1, fillPaint);
+                canvas.drawCircle(15, 9, 1, fillPaint);
+                path.moveTo(8, 12);
+                path.quadTo(10, 14, 12, 13);
+            } else {
+                rectF.set(2, 8, 9, 16);
+                path.addArc(rectF, 0, 308);
+                path.moveTo(9, 12);
+                path.lineTo(6.5f, 12);
+                path.moveTo(12, 8);
+                path.lineTo(12, 16);
+                path.moveTo(16, 16);
+                path.lineTo(16, 8);
+                path.lineTo(22, 8);
+                path.moveTo(16, 12);
+                path.lineTo(20, 12);
+            }
+            canvas.drawPath(path, strokePaint);
         }
 
         private void drawToolbox(Canvas canvas, float s) {

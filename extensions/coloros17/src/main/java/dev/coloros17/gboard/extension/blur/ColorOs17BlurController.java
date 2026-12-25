@@ -59,6 +59,10 @@ public final class ColorOs17BlurController {
     private float appliedTopRadius = -1f;
     private float appliedBottomRadius = -1f;
     private int appliedPanelFill = 0;
+    private boolean appliedJoined;
+    private Window ownedWindow;
+    private int savedNavColor, appliedNavColor;
+    private boolean savedContrast;
 
     // Top luminous contour overlay on .keyboard-base-area
     private View contourHost;
@@ -150,24 +154,27 @@ public final class ColorOs17BlurController {
                 && BLUR_FAILURES.get() < MAX_BLUR_FAILURES;
 
         if (!externalBlur) {
-            boolean wantNav = isDocked && cfg.seamlessNavBar && inputView != null
-                    && inputView.getPaddingBottom() > 0;
+            boolean join = isDocked && cfg.seamlessNavBar;
+            int navigation = palette.panelFill | 0xff000000;
+            boolean wantNav = join && inputView != null && inputView.getPaddingBottom() > 0;
             float bottomRadius = isDocked ? 0f : topRadius;
 
             if (wantNav) {
-                navStripJoined = wantBlur && updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill);
-                if (!navStripJoined) updateSolidNavigationStrip(inputView, palette.panelFill);
-                if (window != null) makeWindowNavBarTransparent(window);
+                navStripJoined = wantBlur && updateNavigationStrip(inputView, cfg.blurRadiusPx, navigation);
+                if (!navStripJoined) updateSolidNavigationStrip(inputView, navigation);
             } else {
                 clearNavigationStrip();
             }
 
+            if (join && window != null) joinNavigation(window, navigation);
+            else restoreNavigation();
             applyRootGlassBackground(keyboardRoot, wantBlur ? cfg.blurRadiusPx : 0,
-                    topRadius, bottomRadius, palette.panelFill);
+                    topRadius, bottomRadius, palette.panelFill, join && cfg.panelOpacity < 0);
         } else {
             // Defer blur & nav strip to external Frosted Glass, clean up ours if previously installed.
             restoreRootBackgroundIfOwned();
             clearNavigationStrip();
+            restoreNavigation();
         }
 
         // Apply the top panel contour rim overlay in both standalone and coexisting modes.
@@ -179,7 +186,7 @@ public final class ColorOs17BlurController {
             int blurRadiusPx,
             float topRadius,
             float bottomRadius,
-            int panelFill) {
+            int panelFill, boolean join) {
         Object token = root.getWindowToken();
         boolean rootChanged = (blurRoot != root)
                 || (token != null && blurWindowToken != null && token != blurWindowToken)
@@ -199,10 +206,18 @@ public final class ColorOs17BlurController {
             panelTintDrawable = new GradientDrawable();
             panelTintDrawable.setShape(GradientDrawable.RECTANGLE);
         }
-        if (appliedPanelFill != panelFill
+        if (appliedPanelFill != panelFill || appliedJoined != join
                 || Math.abs(appliedTopRadius - topRadius) >= 0.25f
                 || Math.abs(appliedBottomRadius - bottomRadius) >= 0.25f) {
-            panelTintDrawable.setColor(panelFill);
+            appliedJoined = join;
+            if (join && Build.VERSION.SDK_INT >= 29) {
+                int edge = panelFill | 0xff000000;
+                panelTintDrawable.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+                panelTintDrawable.setColors(new int[]{edge, panelFill, panelFill, edge},
+                        new float[]{0f, 0.15f, 0.86f, 1f});
+            } else {
+                panelTintDrawable.setColor(panelFill);
+            }
             panelTintDrawable.setCornerRadii(new float[]{
                     topRadius, topRadius,
                     topRadius, topRadius,
@@ -411,16 +426,27 @@ public final class ColorOs17BlurController {
         }
     }
 
-    private void makeWindowNavBarTransparent(Window window) {
-        try {
-            if (window.getNavigationBarColor() != Color.TRANSPARENT) {
-                window.setNavigationBarColor(Color.TRANSPARENT);
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                window.setNavigationBarContrastEnforced(false);
-            }
-        } catch (Throwable ignored) {
+    private void joinNavigation(Window window, int color) {
+        if (ownedWindow != window) {
+            restoreNavigation();
+            ownedWindow = window;
+            savedNavColor = window.getNavigationBarColor();
+            if (Build.VERSION.SDK_INT >= 29) savedContrast = window.isNavigationBarContrastEnforced();
         }
+        appliedNavColor = color;
+        if (window.getNavigationBarColor() != color) window.setNavigationBarColor(color);
+        if (Build.VERSION.SDK_INT >= 29 && window.isNavigationBarContrastEnforced()) {
+            window.setNavigationBarContrastEnforced(false);
+        }
+    }
+
+    private void restoreNavigation() {
+        if (ownedWindow == null) return;
+        if (ownedWindow.getNavigationBarColor() == appliedNavColor) {
+            ownedWindow.setNavigationBarColor(savedNavColor);
+            if (Build.VERSION.SDK_INT >= 29) ownedWindow.setNavigationBarContrastEnforced(savedContrast);
+        }
+        ownedWindow = null;
     }
 
     private void scheduleFirstBlurCommit(View view) {
@@ -440,6 +466,7 @@ public final class ColorOs17BlurController {
     }
 
     public void clearAll() {
+        restoreNavigation();
         clearPanelContourOverlay();
         clearNavigationStrip();
         restoreRootBackgroundIfOwned();

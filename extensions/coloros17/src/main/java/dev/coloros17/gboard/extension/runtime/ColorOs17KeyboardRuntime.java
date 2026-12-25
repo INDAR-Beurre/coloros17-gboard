@@ -2238,6 +2238,11 @@ public final class ColorOs17KeyboardRuntime {
                 img.setTooltipText(img.getContentDescription());
             }
             state.entryIconCanary = new WeakReference<>(img);
+        } else if (tag.startsWith(".icon.for-access-point-icon")) {
+            String desc = resolveKeyContentDescription(img);
+            if (desc.contains("clipboard")) iconType = CouiVectorIcons.ICON_CLIPBOARD;
+            else if (desc.contains("sticker")) iconType = CouiVectorIcons.ICON_STICKER;
+            else if (desc.equals("gif") || desc.equals("gifs")) iconType = CouiVectorIcons.ICON_GIF;
         } else if (tag.contains(".icon.for-header-icon.for-mic")) {
             String desc = resolveKeyContentDescription(img);
             int[] loc = new int[2];
@@ -2373,7 +2378,7 @@ public final class ColorOs17KeyboardRuntime {
             if (pTag instanceof String s
                     && (s.startsWith(".nav_back_key") || s.startsWith(".writing-tools-back-button"))) {
                 String desc = resolveKeyContentDescription(img);
-                if (desc.isEmpty() || desc.contains("back") || desc.contains("close")
+                if (desc.contains("back") || desc.contains("close")
                         || desc.contains("return") || desc.contains("exit")) {
                     return true;
                 }
