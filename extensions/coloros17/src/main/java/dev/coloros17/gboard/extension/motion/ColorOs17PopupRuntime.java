@@ -6,7 +6,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.TextView;
 
@@ -25,82 +24,52 @@ import dev.coloros17.gboard.extension.theme.CouiTypefaceLoader;
  */
 public final class ColorOs17PopupRuntime {
     private static final DecelerateInterpolator MINIMAL_POP_INTERPOLATOR = new DecelerateInterpolator(1.8f);
-    private static final WeakHashMap<View, ViewTreeObserver.OnPreDrawListener> PRE_DRAW_HOOKS = new WeakHashMap<>();
+    private static final long REVEAL_MS = 100L;
+    private static final WeakHashMap<View, Boolean> SHOWING = new WeakHashMap<>();
+    private static final View.OnAttachStateChangeListener DETACH = new View.OnAttachStateChangeListener() {
+        @Override public void onViewAttachedToWindow(View view) {}
+        @Override public void onViewDetachedFromWindow(View view) {
+            view.removeOnAttachStateChangeListener(this);
+            hide(view);
+        }
+    };
 
-    private ColorOs17PopupRuntime() {
+    private ColorOs17PopupRuntime() {}
+
+    public static void onPopupAttached(View view) {
+        if (view == null) return;
+        view.removeOnAttachStateChangeListener(DETACH);
+        view.addOnAttachStateChangeListener(DETACH);
+        if (view.getVisibility() == View.VISIBLE) show(view);
     }
 
-    public static void onPopupAttached(View popupView) {
-        ensurePreDrawGuard(popupView);
-        applyPopupBehavior(popupView, true);
+    public static void onPopupVisibilityChanged(View view, int visibility) {
+        if (view == null) return;
+        if (visibility != View.VISIBLE) hide(view);
+        else if (view.isAttachedToWindow()) show(view);
     }
 
-    public static void onPopupVisibilityChanged(View popupView, int visibility) {
-        if (visibility == View.VISIBLE) {
-            ensurePreDrawGuard(popupView);
-            applyPopupBehavior(popupView, true);
+    private static void hide(View view) {
+        if (SHOWING.remove(view) == Boolean.TRUE) {
+            view.animate().cancel();
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+            view.setAlpha(1f);
         }
     }
 
-    private static void ensurePreDrawGuard(View popupView) {
-        if (popupView == null || PRE_DRAW_HOOKS.containsKey(popupView)) return;
+    private static void show(View popupView) {
         try {
-            ViewTreeObserver vto = popupView.getViewTreeObserver();
-            if (vto == null || !vto.isAlive()) return;
-            ViewTreeObserver.OnPreDrawListener listener = () -> {
-                try {
-                    if (popupView.isAttachedToWindow() && popupView.getVisibility() == View.VISIBLE) {
-                        enforcePreDrawState(popupView);
-                    }
-                } catch (Throwable ignored) {
-                }
-                return true;
-            };
-            vto.addOnPreDrawListener(listener);
-            PRE_DRAW_HOOKS.put(popupView, listener);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void enforcePreDrawState(View popupView) {
-        Context context = popupView.getContext();
-        if (!ColorOs17Prefs.isUserUnlocked(context)) return;
-        ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(context);
-
-        if (!cfg.enabled || cfg.popupMode == ColorOs17Prefs.POPUP_STOCK) {
-            if (popupView.getAlpha() < 0.99f) popupView.setAlpha(1f);
-            if (popupView.getScaleX() < 0.05f || popupView.getScaleY() < 0.05f) {
-                popupView.setScaleX(1f);
-                popupView.setScaleY(1f);
-            }
-            restorePopupTree(popupView);
-            return;
-        }
-
-        ColorOs17Palette palette = ColorOs17Palette.resolve(context, cfg);
-        float density = context.getResources().getDisplayMetrics().density;
-        float radiusPx = Math.max(cfg.keyCornerDp + 2f, 13f) * density;
-        Typeface tf = cfg.oppoFontEnabled ? CouiTypefaceLoader.getKeyTypeface() : null;
-        stylePopupTree(popupView, palette, cfg, tf, density, radiusPx);
-    }
-
-    private static void applyPopupBehavior(View popupView, boolean animate) {
-        try {
-            if (popupView == null) return;
+            if (SHOWING.containsKey(popupView)) return;
             Context context = popupView.getContext();
             if (!ColorOs17Prefs.isUserUnlocked(context)) return;
 
             ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(context);
             if (!cfg.enabled || cfg.popupMode == ColorOs17Prefs.POPUP_STOCK) {
-                popupView.animate().cancel();
-                popupView.setAlpha(1f);
-                popupView.setScaleX(1f);
-                popupView.setScaleY(1f);
                 restorePopupTree(popupView);
                 return;
             }
 
-            popupView.setAlpha(1f);
             ColorOs17Palette palette = ColorOs17Palette.resolve(context, cfg);
             float density = context.getResources().getDisplayMetrics().density;
             float radiusPx = Math.max(cfg.keyCornerDp + 2f, 13f) * density;
@@ -108,7 +77,9 @@ public final class ColorOs17PopupRuntime {
 
             stylePopupTree(popupView, palette, cfg, tf, density, radiusPx);
 
-            if (animate && cfg.effectiveSpring(context)) {
+            boolean animate = cfg.effectiveSpring(context);
+            SHOWING.put(popupView, animate);
+            if (animate) {
                 popupView.animate().cancel();
                 int w = popupView.getWidth();
                 int h = popupView.getHeight();
@@ -123,7 +94,7 @@ public final class ColorOs17PopupRuntime {
                         .scaleX(1.0f)
                         .scaleY(1.0f)
                         .alpha(1.0f)
-                        .setDuration(80L)
+                        .setDuration(REVEAL_MS)
                         .setInterpolator(MINIMAL_POP_INTERPOLATOR)
                         .start();
             } else {

@@ -7,9 +7,8 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
+import dev.coloros17.gboard.extension.shader.GlowPaint;
 import android.graphics.Rect;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
@@ -27,7 +26,7 @@ public final class CouiActionKeyDrawable extends Drawable {
     private final boolean hasPadding;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint pressWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint neighborRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final GlowPaint neighborRim = new GlowPaint(0.55f);
 
     private int accentColor;
     private float cornerRadiusPx;
@@ -62,7 +61,6 @@ public final class CouiActionKeyDrawable extends Drawable {
         if (visualInset != null) this.inset.set(visualInset);
         if (originalPadding != null) this.padding.set(originalPadding);
         this.hasPadding = hasOriginalPadding;
-        neighborRimPaint.setStyle(Paint.Style.STROKE);
     }
 
     public Drawable getOriginal() {
@@ -189,16 +187,9 @@ public final class CouiActionKeyDrawable extends Drawable {
                 float ly = neighborLightY - top;
                 int rimAlpha = Math.round(neighborGlowProgress * 150f);
                 if (rimAlpha > 2) {
+                    Paint neighborRimPaint = neighborRim.position(lx, ly, neighborRadiusPx * 0.92f, Color.WHITE, rimAlpha);
+                    neighborRimPaint.setStyle(Paint.Style.STROKE);
                     neighborRimPaint.setStrokeWidth(Math.max(1.5f, 1.35f * density));
-                    neighborRimPaint.setShader(new RadialGradient(
-                            lx, ly, neighborRadiusPx * 0.92f,
-                            new int[]{
-                                    Color.argb(rimAlpha, 255, 255, 255),
-                                    Color.argb(rimAlpha / 3, 255, 255, 255),
-                                    Color.TRANSPARENT
-                            },
-                            new float[]{0f, 0.55f, 1f},
-                            Shader.TileMode.CLAMP));
                     int clipSaved = canvas.save();
                     canvas.clipPath(clipPath);
                     canvas.drawPath(clipPath, neighborRimPaint);

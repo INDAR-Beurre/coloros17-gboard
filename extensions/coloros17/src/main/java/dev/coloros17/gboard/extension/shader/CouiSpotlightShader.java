@@ -5,9 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
 import android.graphics.RuntimeShader;
-import android.graphics.Shader;
 import android.os.Build;
 
 import androidx.annotation.RequiresApi;
@@ -17,6 +15,7 @@ import androidx.annotation.RequiresApi;
  * Lazily compiled on first key press and drawn ONLY on active/fading keys (zero idle cost).
  */
 public final class CouiSpotlightShader {
+    private static final GlowPaint FALLBACK = new GlowPaint(0f);
     private static final Object LOCK = new Object();
     private static final Paint AGSL_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static volatile boolean initAttempted;
@@ -35,9 +34,9 @@ public final class CouiSpotlightShader {
             + "    float intensity = uLightPosRadiusInt.w;\n"
             + "    float2 delta = fragCoord - lightP;\n"
             + "    float3 L = float3(delta, uDiffuseAndHeight.y);\n"
-            + "    float dist = length(L);\n"
+            + "    float dist = length(delta);\n"
             + "    if (dist >= radius) return half4(0.0);\n"
-            + "    float diff = max(uDiffuseAndHeight.y / max(dist, 1.0), 0.0);\n"
+            + "    float diff = max(uDiffuseAndHeight.y / max(length(L), 1.0), 0.0);\n"
             + "    float att = 1.0 - smoothstep(0.0, 1.0, dist / radius);\n"
             + "    float3 lit = (uLightColorAndAmbient.w + uDiffuseAndHeight.x * diff) * uLightColorAndAmbient.rgb;\n"
             + "    lit *= att * 1.45 * intensity;\n"
@@ -75,12 +74,7 @@ public final class CouiSpotlightShader {
             }
             // Software / pre-API 33 fallback radial spotlight
             float alpha = Math.min(1f, progress * (dark ? 0.34f : 0.22f));
-            int centerColor = Color.argb(Math.round(alpha * 255f),
-                    Color.red(tintColor), Color.green(tintColor), Color.blue(tintColor));
-            Paint fallback = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fallback.setShader(new RadialGradient(
-                    hotspotX, hotspotY, radiusPx,
-                    centerColor, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            Paint fallback = FALLBACK.position(hotspotX, hotspotY, radiusPx, tintColor, Math.round(255f * alpha));
             canvas.drawRect(0f, 0f, width, height, fallback);
         } catch (Throwable ignored) {
             // Never crash draw traversal

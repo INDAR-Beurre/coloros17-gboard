@@ -7,10 +7,9 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
+import dev.coloros17.gboard.extension.shader.GlowPaint;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
@@ -38,8 +37,8 @@ public final class CouiGlassKeyDrawable extends Drawable {
     private final boolean hasPadding;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint pressWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint neighborFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint neighborRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final GlowPaint neighborFill = new GlowPaint(0.52f);
+    private final GlowPaint neighborRim = new GlowPaint(0.55f);
     private final Paint waveformPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint popupShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF waveBarRect = new RectF();
@@ -90,7 +89,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
             this.padding.set(originalPadding);
         }
         this.hasPadding = hasOriginalPadding;
-        neighborRimPaint.setStyle(Paint.Style.STROKE);
     }
 
     public Drawable getOriginal() {
@@ -301,34 +299,16 @@ public final class CouiGlassKeyDrawable extends Drawable {
                 ensureClipPath(w, h, effRadius);
                 float lx = neighborLightX - left;
                 float ly = neighborLightY - top;
-                float r = neighborRadiusPx;
-                int glowRgb = 0xFFFFFF;
                 int fillAlpha = Math.round(neighborGlowProgress * (dark ? 54f : 72f));
                 int rimAlpha = Math.round(neighborGlowProgress * (dark ? 155f : 190f));
 
                 if (fillAlpha > 1) {
-                    neighborFillPaint.setShader(new RadialGradient(
-                            lx, ly, r,
-                            new int[]{
-                                    (fillAlpha << 24) | glowRgb,
-                                    ((fillAlpha / 3) << 24) | glowRgb,
-                                    Color.TRANSPARENT
-                            },
-                            new float[]{0f, 0.52f, 1f},
-                            Shader.TileMode.CLAMP));
-                    canvas.drawPath(clipPath, neighborFillPaint);
+                    canvas.drawPath(clipPath, neighborFill.position(lx, ly, neighborRadiusPx, Color.WHITE, fillAlpha));
                 }
                 if (rimAlpha > 2) {
+                    Paint neighborRimPaint = neighborRim.position(lx, ly, neighborRadiusPx * 0.92f, Color.WHITE, rimAlpha);
+                    neighborRimPaint.setStyle(Paint.Style.STROKE);
                     neighborRimPaint.setStrokeWidth(Math.max(1.5f, 1.35f * density));
-                    neighborRimPaint.setShader(new RadialGradient(
-                            lx, ly, r * 0.92f,
-                            new int[]{
-                                    (rimAlpha << 24) | glowRgb,
-                                    ((rimAlpha / 3) << 24) | glowRgb,
-                                    Color.TRANSPARENT
-                            },
-                            new float[]{0f, 0.55f, 1f},
-                            Shader.TileMode.CLAMP));
                     int clipSaved = canvas.save();
                     canvas.clipPath(clipPath);
                     canvas.drawPath(clipPath, neighborRimPaint);
