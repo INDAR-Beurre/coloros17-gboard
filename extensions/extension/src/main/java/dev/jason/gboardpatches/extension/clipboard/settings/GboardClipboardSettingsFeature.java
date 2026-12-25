@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Log;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -256,6 +257,15 @@ public final class GboardClipboardSettingsFeature
                             boolean full = granted && context.checkSelfPermission(permission)
                                     == PackageManager.PERMISSION_GRANTED;
                             stock.edit().putBoolean(SCREENSHOTS, full).apply();
+                            if (!full) {
+                                boolean partial = Build.VERSION.SDK_INT >= 34 && context.checkSelfPermission(
+                                        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                                        == PackageManager.PERMISSION_GRANTED;
+                                String explanation = partial
+                                        ? "Selected photos exclude new screenshots. Allow all photos to save them."
+                                        : "Screenshots are off. Allow photo access in app settings to turn them on.";
+                                Toast.makeText(context, explanation, Toast.LENGTH_LONG).show();
+                            }
                             GboardPatchesSettingsContract.refresh(host);
                         });
                     }

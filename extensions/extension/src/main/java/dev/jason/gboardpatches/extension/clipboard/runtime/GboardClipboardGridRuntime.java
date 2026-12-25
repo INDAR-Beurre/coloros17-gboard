@@ -30,6 +30,22 @@ final class GboardClipboardGridRuntime {
             SharedPreferences prefs=observe(context);
             View recycler=ACCESS.recycler(keyboard);
             if(recycler==null)return;
+            if (GboardClipboardSettings.readClipboardEnabled(prefs)
+                    && !prefs.getBoolean("screenshot_hint_seen", false)) {
+                recycler.post(() -> {
+                    if (!recycler.isShown() || prefs.getBoolean("screenshot_hint_seen", false)) return;
+                    Context storage = android.os.Build.VERSION.SDK_INT >= 24
+                            ? context.createDeviceProtectedStorageContext() : context;
+                    SharedPreferences stock = storage.getSharedPreferences(
+                            context.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+                    if (!stock.getBoolean("enable_screenshot_in_clipboard", false)) {
+                        android.widget.Toast.makeText(context,
+                                "To save screenshots, open Patches → Clipboard → Images.",
+                                android.widget.Toast.LENGTH_LONG).show();
+                    }
+                    prefs.edit().putBoolean("screenshot_hint_seen", true).apply();
+                });
+            }
             Object manager=ACCESS.manager(recycler);
             if(manager==null || !ACCESS.isManager(manager))return;
             Integer stock;synchronized(STOCK_COUNTS){stock=STOCK_COUNTS.get(keyboard);}

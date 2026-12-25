@@ -26,6 +26,8 @@ final class GboardClipboardUiHookAdapter {
             outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
         }
     };
+    private java.lang.reflect.Field[] thumbnailFields;
+    private WeakReference<android.view.inputmethod.EditorInfo> notifiedEditor = new WeakReference<>(null);
     private final GboardClipboardRuntimeSupport support;
     private final GboardClipboardMaxCountFeature maxCountFeature;
     private final GboardClipboardPreviewLinesFeature previewLinesFeature;
@@ -84,20 +86,47 @@ final class GboardClipboardUiHookAdapter {
             if (holderObject != null && support.isClipboardEnabled()
                     && GboardClipboardRuntimeSupport.CLIPBOARD_VIEW_HOLDER_CLASS.equals(
                             holderObject.getClass().getName())) {
-                styleThumbnail(holderObject, "v");
-                styleThumbnail(holderObject, "w");
+                if (thumbnailFields == null) {
+                    Class<?> type = holderObject.getClass();
+                    java.lang.reflect.Field[] fields = { type.getDeclaredField("v"), type.getDeclaredField("w") };
+                    for (java.lang.reflect.Field field : fields) field.setAccessible(true);
+                    thumbnailFields = fields;
+                }
+                for (java.lang.reflect.Field field : thumbnailFields) {
+                    if (field.get(holderObject) instanceof ImageView image && image.getVisibility() == View.VISIBLE) {
+                        styleThumbnail(image);
+                    }
+                }
             }
         });
     }
 
-    private static void styleThumbnail(Object holder, String name) throws ReflectiveOperationException {
-        java.lang.reflect.Field field = holder.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        ImageView image = (ImageView) field.get(holder);
-        if (image == null || image.getVisibility() != View.VISIBLE) return;
+    private void styleThumbnail(ImageView image) {
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         image.setOutlineProvider(THUMBNAIL);
         image.setClipToOutline(true);
+        if (android.os.Build.VERSION.SDK_INT < 25) return;
+        Context context = image.getContext();
+        for (int i = 0; i < 8 && context instanceof android.content.ContextWrapper wrapper; i++) {
+            if (context instanceof android.inputmethodservice.InputMethodService service) {
+                android.view.inputmethod.EditorInfo editor = service.getCurrentInputEditorInfo();
+                if (editor == null || editor == notifiedEditor.get()) return;
+                if (editor.contentMimeTypes != null) {
+                    for (String type : editor.contentMimeTypes) {
+                        if (type != null && (type.startsWith("image/") || type.equals("*/*"))) return;
+                    }
+                }
+                notifiedEditor = new WeakReference<>(editor);
+                image.post(() -> {
+                    if (image.isShown() && service.getCurrentInputEditorInfo() == editor) {
+                        android.widget.Toast.makeText(service, "This field doesn’t accept images.",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                });
+                return;
+            }
+            context = wrapper.getBaseContext();
+        }
     }
 
     void onCountdownTick(GboardClipboardRuntimeSupport.CountdownBinding binding) {
