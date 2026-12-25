@@ -32,10 +32,10 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
     private final int[] locScratch = new int[2];
     private final int[] keyLocScratch = new int[2];
 
-    private static final float PRESS = 0.118f;
-    private static final float RELEASE = 0.20f;
-    private static final float ELASTIC_RELEASE = 0.225f;
-    private static final float FADE = 0.16f;
+    private static final float PRESS = 0.098f;
+    private static final float RELEASE = 0.215f;
+    private static final float ELASTIC_RELEASE = 0.240f;
+    private static final float FADE = 0.210f;
     private final List<View> lightSources = new ArrayList<>(4);
     private float durationScale = 1f;
     private boolean frameScheduled;
@@ -178,6 +178,7 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
 
         if (enableSpotlight && w > 0 && h > 0) {
             state.maxDim = Math.max(w, h);
+            state.setSpotlightDriven(true);
             if (pressed) {
                 state.spotTarget = 1.0f;
                 state.spotResponse = PRESS;
@@ -189,11 +190,14 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
                 state.spotExtinguishing = true;
                 state.spotActive = true;
             }
-        } else if (!pressed && state.spotValue > 0f) {
-            state.spotValue = 0f;
-            state.spotTarget = 0f;
-            state.spotActive = false;
-            state.spotlight(0f, 0f);
+        } else {
+            state.setSpotlightDriven(false);
+            if (!pressed && state.spotValue > 0f) {
+                state.spotValue = 0f;
+                state.spotTarget = 0f;
+                state.spotActive = false;
+                state.spotlight(0f, 0f);
+            }
         }
 
         if (enableNeighborGlow) refreshNeighbors();
@@ -201,9 +205,11 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
     }
 
     private void refreshNeighbors() {
-        releaseNeighborGlows();
         for (Map.Entry<View, KeyAnimState> entry : activeKeys.entrySet()) {
-            if (entry.getValue().castsLight) lightSources.add(entry.getKey());
+            KeyAnimState st = entry.getValue();
+            st.neighborLit = false;
+            st.neighborNextTarget = 0f;
+            if (st.castsLight) lightSources.add(entry.getKey());
         }
         for (int i = 0; i < lightSources.size(); i++) {
             View key = lightSources.get(i);
@@ -212,6 +218,18 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
             }
         }
         lightSources.clear();
+        for (Map.Entry<View, KeyAnimState> entry : activeKeys.entrySet()) {
+            KeyAnimState st = entry.getValue();
+            if (st.neighborLit) {
+                st.neighborTarget = st.neighborNextTarget;
+                st.neighborResponse = PRESS;
+                st.neighborActive = true;
+            } else if (st.neighborTarget > 0f || st.neighborValue > 0.002f) {
+                st.neighborTarget = 0f;
+                st.neighborResponse = FADE;
+                st.neighborActive = true;
+            }
+        }
     }
 
     private void triggerNeighborGlow(View pressedKey, int w, int h, float density) {
@@ -263,26 +281,21 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
                 nst = new KeyAnimState(neighbor);
                 activeKeys.put(neighbor, nst);
             }
-            if (nst.pressed || nst.neighborTarget >= target) continue;
-            nst.neighborLightX = lightScreenX - locScratch[0];
-            nst.neighborLightY = lightScreenY - locScratch[1];
+            if (nst.pressed || nst.neighborNextTarget >= target) continue;
+            float lx = lightScreenX - locScratch[0];
+            float ly = lightScreenY - locScratch[1];
+            if (nst.neighborValue > 0.05f && nst.neighborRadiusPx > 1f) {
+                nst.neighborLightX += (lx - nst.neighborLightX) * 0.45f;
+                nst.neighborLightY += (ly - nst.neighborLightY) * 0.45f;
+            } else {
+                nst.neighborLightX = lx;
+                nst.neighborLightY = ly;
+            }
             nst.neighborRadiusPx = radiusPx * 1.15f;
-            nst.neighborTarget = target;
-            nst.neighborResponse = PRESS;
-            nst.neighborActive = true;
+            nst.neighborNextTarget = target;
+            nst.neighborLit = true;
         }
         neighborScratch.clear();
-    }
-
-    private void releaseNeighborGlows() {
-        for (Map.Entry<View, KeyAnimState> entry : activeKeys.entrySet()) {
-            KeyAnimState st = entry.getValue();
-            if (st.neighborTarget > 0f || st.neighborValue > 0.002f) {
-                st.neighborTarget = 0f;
-                st.neighborResponse = FADE;
-                st.neighborActive = true;
-            }
-        }
     }
 
     private static void beginRelease(KeyAnimState st, int springStrength) {
@@ -326,7 +339,7 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
     private void scheduleFrameIfNeeded() {
         if (!frameScheduled && !activeKeys.isEmpty()) {
             frameScheduled = true;
-            lastFrameNanos = 0L;
+            lastFrameNanos = System.nanoTime();
             Choreographer.getInstance().postFrameCallback(this);
         }
     }
@@ -335,8 +348,8 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
     public void doFrame(long frameTimeNanos) {
         frameScheduled = false;
         float dt = lastFrameNanos == 0L
-                ? (1f / 120f)
-                : Math.min(0.033f, Math.max(0.002f, (frameTimeNanos - lastFrameNanos) / 1_000_000_000f));
+                ? (1f / 90f)
+                : Math.min(0.033f, Math.max(0.004f, (frameTimeNanos - lastFrameNanos) / 1_000_000_000f));
         dt = Math.min(0.25f, dt / durationScale);
         lastFrameNanos = frameTimeNanos;
         boolean moving = false;
@@ -586,6 +599,17 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
             }
         }
 
+        void setSpotlightDriven(boolean driven) {
+            for (int i = 0; i < layers.size(); i++) {
+                Drawable d = layers.get(i).drawable;
+                if (d instanceof CouiGlassKeyDrawable glass) {
+                    glass.setSpotlightDriven(driven);
+                } else if (d instanceof CouiActionKeyDrawable action) {
+                    action.setSpotlightDriven(driven);
+                }
+            }
+        }
+
         void neighbor(float value, float x, float y, float radius) {
             for (int i = 0; i < layers.size(); i++) {
                 Layer layer = layers.get(i);
@@ -625,6 +649,8 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
         float neighborValue = 0.0f;
         float neighborVelocity = 0.0f;
         float neighborTarget = 0.0f;
+        float neighborNextTarget = 0.0f;
+        boolean neighborLit;
         float neighborResponse = PRESS;
         float neighborLightX;
         float neighborLightY;

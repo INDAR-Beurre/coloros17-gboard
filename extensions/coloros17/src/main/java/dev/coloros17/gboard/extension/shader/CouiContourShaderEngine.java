@@ -230,7 +230,7 @@ public final class CouiContourShaderEngine {
             boolean dark,
             int shadowColor) {
         if (width <= 0 || height <= 0) return;
-        if ((!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE))
+        if ((!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE || style == STYLE_POPUP))
                 || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated())) {
             drawSurfaceToCanvas(canvas, width, height, topRadiusPx, bottomRadiusPx, density,
                     style, fillArgb, lineAlpha, innerGlowAlpha, dark, shadowColor);
@@ -260,7 +260,7 @@ public final class CouiContourShaderEngine {
             float innerGlowAlpha,
             boolean dark,
             int shadowColor) {
-        if (!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE)) {
+        if (!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE || style == STYLE_POPUP)) {
             Paint fill = KEY_FILL.get();
             fill.setStyle(Paint.Style.FILL);
             fill.setColor(fillArgb);

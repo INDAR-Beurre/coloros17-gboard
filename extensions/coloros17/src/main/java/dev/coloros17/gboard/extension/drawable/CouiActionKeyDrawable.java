@@ -37,6 +37,7 @@ public final class CouiActionKeyDrawable extends Drawable {
     private int configVersion;
 
     private boolean isPressed;
+    private boolean spotlightDriven;
     private float spotlightProgress;
     private float spotlightRadiusPx;
     private float hotspotX = -1f;
@@ -118,24 +119,32 @@ public final class CouiActionKeyDrawable extends Drawable {
         invalidateSelf();
     }
 
+    public void setSpotlightDriven(boolean driven) {
+        this.spotlightDriven = driven;
+    }
+
     public void clearDynamicEffects() {
         boolean dirty = spotlightProgress > 0f || neighborGlowProgress > 0f || isPressed;
         spotlightProgress = 0f;
         neighborGlowProgress = 0f;
         isPressed = false;
+        spotlightDriven = false;
         if (dirty) invalidateSelf();
     }
 
     public void setHotspotCoords(float x, float y) {
+        boolean moved = Math.abs(this.hotspotX - x) > 1.5f || Math.abs(this.hotspotY - y) > 1.5f;
         this.hotspotX = x;
         this.hotspotY = y;
+        if (moved && (spotlightProgress > 0.005f || isPressed)) {
+            invalidateSelf();
+        }
     }
 
     @Override
     public void setHotspot(float x, float y) {
         super.setHotspot(x, y);
-        this.hotspotX = x;
-        this.hotspotY = y;
+        setHotspotCoords(x, y);
     }
 
     @Override
@@ -199,7 +208,9 @@ public final class CouiActionKeyDrawable extends Drawable {
                 }
             }
 
-            float pressIntensity = Math.max(spotlightProgress, isPressed ? 0.55f : 0f);
+            float pressIntensity = spotlightDriven
+                    ? spotlightProgress
+                    : Math.max(spotlightProgress, isPressed ? 0.55f : 0f);
             if (pressIntensity > 0.005f) {
                 ensureClipPath(w, h, cornerRadiusPx);
                 int washAlpha = Math.round(pressIntensity * 48f);

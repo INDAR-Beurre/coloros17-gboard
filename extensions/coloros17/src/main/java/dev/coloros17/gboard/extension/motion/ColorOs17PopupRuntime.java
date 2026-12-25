@@ -6,7 +6,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.TextView;
 
 import java.util.WeakHashMap;
@@ -23,8 +24,8 @@ import dev.coloros17.gboard.extension.theme.CouiTypefaceLoader;
  * - POPUP_STOCK ("Stock Gboard"): restores Gboard's native popup appearance cleanly.
  */
 public final class ColorOs17PopupRuntime {
-    private static final DecelerateInterpolator MINIMAL_POP_INTERPOLATOR = new DecelerateInterpolator(1.8f);
-    private static final long REVEAL_MS = 90L;
+    private static final Interpolator MINIMAL_POP_INTERPOLATOR = new PathInterpolator(0.20f, 0.90f, 0.30f, 1.0f);
+    private static final long REVEAL_MS = 105L;
     private static final WeakHashMap<View, Boolean> SHOWING = new WeakHashMap<>();
     private static final View.OnAttachStateChangeListener DETACH = new View.OnAttachStateChangeListener() {
         @Override public void onViewAttachedToWindow(View view) {}
@@ -54,6 +55,7 @@ public final class ColorOs17PopupRuntime {
             view.animate().cancel();
             view.setScaleX(1f);
             view.setScaleY(1f);
+            view.setTranslationY(0f);
             view.setAlpha(1f);
         }
     }
@@ -86,13 +88,29 @@ public final class ColorOs17PopupRuntime {
                 if (w > 0 && h > 0) {
                     popupView.setPivotX(w * 0.5f);
                     popupView.setPivotY(h);
+                } else {
+                    popupView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                        @Override
+                        public void onLayoutChange(View v, int l, int t, int r, int b,
+                                int ol, int ot, int or, int ob) {
+                            int nw = r - l;
+                            int nh = b - t;
+                            if (nw > 0 && nh > 0) {
+                                v.removeOnLayoutChangeListener(this);
+                                v.setPivotX(nw * 0.5f);
+                                v.setPivotY(nh);
+                            }
+                        }
+                    });
                 }
-                popupView.setScaleX(0.93f);
-                popupView.setScaleY(0.93f);
-                popupView.setAlpha(0.86f);
+                popupView.setScaleX(0.92f);
+                popupView.setScaleY(0.92f);
+                popupView.setTranslationY(4f * density);
+                popupView.setAlpha(0.82f);
                 popupView.animate()
                         .scaleX(1.0f)
                         .scaleY(1.0f)
+                        .translationY(0f)
                         .alpha(1.0f)
                         .setDuration(REVEAL_MS)
                         .setInterpolator(MINIMAL_POP_INTERPOLATOR)
@@ -100,6 +118,8 @@ public final class ColorOs17PopupRuntime {
             } else {
                 popupView.setScaleX(1f);
                 popupView.setScaleY(1f);
+                popupView.setTranslationY(0f);
+                popupView.setAlpha(1f);
             }
         } catch (Throwable ignored) {
         }
@@ -150,14 +170,14 @@ public final class ColorOs17PopupRuntime {
                 view.setBackground(glass);
             }
 
-            // Pure minimal monochrome surface (zero wallpaper/purple color cast)
-            int monoFill = palette.dark ? 0xF2232326 : 0xFAFFFFFF;
-            int monoActive = palette.dark ? 0xFF3A3A3E : 0xFFE5E6E8;
+            // Match keyboard surface palette cleanly (zero wallpaper/purple cast)
+            int monoFill = palette.popupFill;
+            int monoActive = palette.dark ? 0xFF3E4450 : 0xFFE5E8EE;
             float lineAlpha = cfg.contourEnabled && cfg.keyContourEnabled
-                    ? (palette.dark ? palette.keyContourLineAlpha * 0.85f : 0.25f)
+                    ? (palette.dark ? palette.keyContourLineAlpha * 0.90f : 0.08f)
                     : 0f;
             float glowAlpha = cfg.contourEnabled && cfg.keyContourEnabled
-                    ? (palette.dark ? palette.keyInnerGlowAlpha * 0.65f : 0.04f)
+                    ? (palette.dark ? palette.keyInnerGlowAlpha * 0.70f : 0f)
                     : 0f;
 
             glass.updateStyle(

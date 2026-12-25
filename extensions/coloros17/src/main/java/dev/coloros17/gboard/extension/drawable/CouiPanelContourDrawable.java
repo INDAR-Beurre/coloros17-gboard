@@ -72,6 +72,15 @@ public final class CouiPanelContourDrawable extends Drawable {
             lastFadeEnd = fadeEnd;
         }
         canvas.clipRect(b.left, b.top, b.right, fadeEnd);
+        if (dark && topRadiusPx >= 2f * density) {
+            // Soft feathered inward mist along rounded dark panel top edge
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(3f, 3.2f * density));
+            paint.setColor(Color.WHITE);
+            paint.setAlpha(Math.min(255, Math.round(92f * lineAlpha)));
+            canvas.drawRoundRect(b.left + stroke, b.top + stroke, b.right - stroke,
+                    b.bottom, r, r, paint);
+        }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(stroke);
         paint.setColor(Color.WHITE);

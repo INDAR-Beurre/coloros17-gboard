@@ -52,6 +52,9 @@ public final class CouiVectorIcons {
         private int color;
         private boolean activated;
         private boolean selected;
+        private float cachedCornerScale = -1f;
+        private CornerPathEffect shiftCornerEffect;
+        private CornerPathEffect backspaceCornerEffect;
 
         CouiIconDrawable(int iconType, float density, int tintColor, float sizeDp) {
             this.iconType = iconType;
@@ -221,12 +224,16 @@ public final class CouiVectorIcons {
         private void drawShift(Canvas canvas, float s, int mode) {
             boolean locked = (mode == 2) || (mode == 0 && selected);
             boolean filled = (mode == 1) || locked || (mode == 0 && activated);
-            float liftY = locked ? -1.0f * s : 0.45f * s;
+            float liftY = locked ? -1.0f * s : 0.65f * s;
 
             strokePaint.setStrokeWidth(1.75f * s);
-            CornerPathEffect corner = new CornerPathEffect(1.45f * s);
-            strokePaint.setPathEffect(corner);
-            fillPaint.setPathEffect(corner);
+            if (shiftCornerEffect == null || Math.abs(cachedCornerScale - s) > 0.01f) {
+                shiftCornerEffect = new CornerPathEffect(1.45f * s);
+                backspaceCornerEffect = new CornerPathEffect(1.65f * s);
+                cachedCornerScale = s;
+            }
+            strokePaint.setPathEffect(shiftCornerEffect);
+            fillPaint.setPathEffect(shiftCornerEffect);
 
             path.reset();
             path.moveTo(12f * s, 4.3f * s + liftY);
@@ -294,17 +301,19 @@ public final class CouiVectorIcons {
                 path.moveTo(8, 12);
                 path.quadTo(10, 14, 12, 13);
             } else {
-                rectF.set(2, 8, 9, 16);
-                path.addArc(rectF, 0, 308);
-                path.moveTo(9, 12);
-                path.lineTo(6.5f, 12);
-                path.moveTo(12, 8);
-                path.lineTo(12, 16);
-                path.moveTo(16, 16);
-                path.lineTo(16, 8);
-                path.lineTo(22, 8);
-                path.moveTo(16, 12);
-                path.lineTo(20, 12);
+                // Balanced geometric GIF wordmark centered across x=2.8..21.2, y=8.2..15.8
+                rectF.set(2.8f, 8.2f, 9.4f, 15.8f);
+                path.addArc(rectF, 38f, 274f);
+                path.moveTo(6.4f, 12.2f);
+                path.lineTo(9.4f, 12.2f);
+                path.lineTo(9.4f, 15.4f);
+                path.moveTo(12.4f, 8.2f);
+                path.lineTo(12.4f, 15.8f);
+                path.moveTo(15.6f, 15.8f);
+                path.lineTo(15.6f, 8.2f);
+                path.lineTo(21.2f, 8.2f);
+                path.moveTo(15.6f, 12.0f);
+                path.lineTo(19.8f, 12.0f);
             }
             canvas.drawPath(path, strokePaint);
         }
@@ -359,9 +368,9 @@ public final class CouiVectorIcons {
             strokePaint.setPathEffect(null);
             strokePaint.setStrokeWidth(2.0f * s);
             path.reset();
-            path.moveTo(5.2f * s, 12.4f * s);
-            path.lineTo(9.8f * s, 17.0f * s);
-            path.lineTo(19.0f * s, 7.6f * s);
+            path.moveTo(4.9f * s, 12.2f * s);
+            path.lineTo(9.6f * s, 16.9f * s);
+            path.lineTo(19.0f * s, 7.5f * s);
             canvas.drawPath(path, strokePaint);
         }
 
@@ -417,7 +426,12 @@ public final class CouiVectorIcons {
 
         private void drawBackspace(Canvas canvas, float s) {
             strokePaint.setStrokeWidth(1.75f * s);
-            strokePaint.setPathEffect(new CornerPathEffect(1.65f * s));
+            if (backspaceCornerEffect == null || Math.abs(cachedCornerScale - s) > 0.01f) {
+                shiftCornerEffect = new CornerPathEffect(1.45f * s);
+                backspaceCornerEffect = new CornerPathEffect(1.65f * s);
+                cachedCornerScale = s;
+            }
+            strokePaint.setPathEffect(backspaceCornerEffect);
             path.reset();
             path.moveTo(3.5f * s, 12.0f * s);
             path.lineTo(8.5f * s, 5.9f * s);

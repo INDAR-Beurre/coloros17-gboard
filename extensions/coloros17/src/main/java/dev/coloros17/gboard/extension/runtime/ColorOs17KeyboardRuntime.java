@@ -665,6 +665,9 @@ public final class ColorOs17KeyboardRuntime {
                 state.bodyAreas.add(new WeakReference<>(view));
             }
             int kind = classifyTag(tag, view == keyboardRoot);
+            if (kind == KIND_LETTER_KEY && hasToken(tag, ".for-bottom-key") && isBottomFunctionKey(view)) {
+                kind = KIND_MODIFIER_KEY;
+            }
             if (kind != 0) {
                 if (kind == KIND_HIDE_DECOR) {
                     state.targets.add(new TaggedTarget(view, tag, kind));
@@ -2516,6 +2519,8 @@ public final class ColorOs17KeyboardRuntime {
     private static final String[][] LABEL_KEYWORDS = {
             {" clipboard", "zwischenablage", "presse-papiers"},
             {" sticker", "autocollant"},
+            {" emoji", "émoticône"},
+            {" globe", "sprache", "langue"},
             {" delete", "löschen", "rücktaste", "supprimer", "effacer", "retour arrière"},
             {" search", "suche", "recherch"},
             {" done", "fertig", "terminé"},
@@ -2524,6 +2529,36 @@ public final class ColorOs17KeyboardRuntime {
             {" close", "schließen", "abbrechen", "fermer", "annuler"},
             {" caps", "feststell", "verr. maj", "verrouillage des majuscules"},
     };
+
+    private static boolean isBottomFunctionKey(View view) {
+        String desc = resolveKeyContentDescription(view);
+        if (desc.contains("emoji") || desc.contains("emoticon") || desc.contains("smiley")
+                || desc.contains("globe") || desc.contains("language") || desc.contains("switch")) {
+            return true;
+        }
+        return hasFunctionIconWithoutDigit(view);
+    }
+
+    private static boolean hasFunctionIconWithoutDigit(View view) {
+        if (!(view instanceof ViewGroup group)) return false;
+        boolean foundIcon = false;
+        for (int i = 0, c = group.getChildCount(); i < c; i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) continue;
+            if (child instanceof TextView tv) {
+                CharSequence t = tv.getText();
+                if (t != null && t.length() > 0) return false;
+            } else if (child instanceof ImageView) {
+                Object ct = child.getTag();
+                if (ct instanceof String s && s.contains(".icon.for-function-key")) {
+                    foundIcon = true;
+                }
+            } else if (child instanceof ViewGroup sub) {
+                if (hasFunctionIconWithoutDigit(sub)) foundIcon = true;
+            }
+        }
+        return foundIcon;
+    }
 
     private static String withEnglishKeyword(String label) {
         for (String[] entry : LABEL_KEYWORDS) {
