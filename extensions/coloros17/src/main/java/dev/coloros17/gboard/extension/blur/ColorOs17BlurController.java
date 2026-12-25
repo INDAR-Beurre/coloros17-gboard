@@ -154,18 +154,12 @@ public final class ColorOs17BlurController {
                     && inputView.getPaddingBottom() > 0;
             float bottomRadius = isDocked ? 0f : topRadius;
 
-            if (wantNav && wantBlur) {
-                navStripJoined = updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill);
-                if (navStripJoined && window != null) {
-                    makeWindowNavBarTransparent(window);
-                }
+            if (wantNav) {
+                navStripJoined = wantBlur && updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill);
+                if (!navStripJoined) updateSolidNavigationStrip(inputView, palette.panelFill);
+                if (window != null) makeWindowNavBarTransparent(window);
             } else {
                 clearNavigationStrip();
-                navStripJoined = false;
-                if (wantNav && inputView != null && inputView.getPaddingBottom() > 0) {
-                    // Solid tier seamless nav tint matching panel fill
-                    updateSolidNavigationStrip(inputView, palette.panelFill);
-                }
             }
 
             applyRootGlassBackground(keyboardRoot, wantBlur ? cfg.blurRadiusPx : 0,
@@ -278,6 +272,10 @@ public final class ColorOs17BlurController {
 
     private void applyRoundedClipOutline(View root, float topRadius, float bottomRadius) {
         if (topRadius <= 0.5f && bottomRadius <= 0.5f) {
+            if (root.getOutlineProvider() instanceof PanelClipOutlineProvider) {
+                root.setOutlineProvider(originalRootOutlineProvider);
+                root.setClipToOutline(originalRootClipToOutline);
+            }
             return;
         }
         final float tr = topRadius;

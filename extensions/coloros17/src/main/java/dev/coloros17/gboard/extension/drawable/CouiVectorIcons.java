@@ -180,7 +180,7 @@ public final class CouiVectorIcons {
 
         private void drawMic(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.78f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             // Hollow rounded microphone capsule
             rectF.set(8.8f * s, 3.6f * s, 15.2f * s, 13.6f * s);
             canvas.drawRoundRect(rectF, 3.2f * s, 3.2f * s, strokePaint);
@@ -194,7 +194,7 @@ public final class CouiVectorIcons {
 
         private void drawEmoji(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.75f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             // Crisp thin hollow ring
             canvas.drawCircle(12f * s, 12f * s, 8.4f * s, strokePaint);
             // Two crisp circular eyes
@@ -216,7 +216,7 @@ public final class CouiVectorIcons {
             boolean filled = (mode == 1) || locked || (mode == 0 && activated);
             float liftY = locked ? -1.45f * s : 0f;
 
-            strokePaint.setStrokeWidth(1.78f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             CornerPathEffect corner = new CornerPathEffect(1.45f * s);
             strokePaint.setPathEffect(corner);
             fillPaint.setPathEffect(corner);
@@ -255,7 +255,7 @@ public final class CouiVectorIcons {
          */
         private void drawToolbox(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.68f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
 
             // Outer rounded briefcase body
             rectF.set(3.8f * s, 7.6f * s, 20.2f * s, 19.2f * s);
@@ -283,7 +283,7 @@ public final class CouiVectorIcons {
          */
         private void drawSearch(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.88f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             canvas.drawCircle(10.6f * s, 10.6f * s, 6.2f * s, strokePaint);
             canvas.drawLine(15.1f * s, 15.1f * s, 19.7f * s, 19.7f * s, strokePaint);
         }
@@ -293,7 +293,7 @@ public final class CouiVectorIcons {
          */
         private void drawReturn(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.85f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             // Smooth rounded 90-degree elbow shaft
             path.reset();
             path.moveTo(18.6f * s, 6.6f * s);
@@ -315,7 +315,7 @@ public final class CouiVectorIcons {
          */
         private void drawDone(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.92f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             path.reset();
             path.moveTo(5.2f * s, 12.4f * s);
             path.lineTo(9.8f * s, 17.0f * s);
@@ -328,7 +328,7 @@ public final class CouiVectorIcons {
          */
         private void drawNext(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.85f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             canvas.drawLine(5.0f * s, 12.0f * s, 18.8f * s, 12.0f * s, strokePaint);
             path.reset();
             path.moveTo(13.2f * s, 6.4f * s);
@@ -342,7 +342,7 @@ public final class CouiVectorIcons {
          */
         private void drawWritingToolsGradient(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.85f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
 
             // Soft luminous pastel rainbow gradient across the outlined pencil
             LinearGradient pencilGrad = new LinearGradient(
@@ -394,7 +394,7 @@ public final class CouiVectorIcons {
         }
 
         private void drawBackspace(Canvas canvas, float s) {
-            strokePaint.setStrokeWidth(1.78f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             strokePaint.setPathEffect(new CornerPathEffect(1.65f * s));
             path.reset();
             path.moveTo(3.5f * s, 12.0f * s);
@@ -407,14 +407,14 @@ public final class CouiVectorIcons {
 
             // Crisp centered X inside the backspace key
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.78f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             canvas.drawLine(11.3f * s, 9.6f * s, 16.1f * s, 14.4f * s, strokePaint);
             canvas.drawLine(16.1f * s, 9.6f * s, 11.3f * s, 14.4f * s, strokePaint);
         }
 
         private void drawClose(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.88f * s);
+            strokePaint.setStrokeWidth(1.8f * s);
             canvas.drawLine(6.5f * s, 6.5f * s, 17.5f * s, 17.5f * s, strokePaint);
             canvas.drawLine(17.5f * s, 6.5f * s, 6.5f * s, 17.5f * s, strokePaint);
         }

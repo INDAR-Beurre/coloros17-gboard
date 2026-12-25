@@ -32,6 +32,8 @@ public final class CouiActionKeyDrawable extends Drawable {
     private int accentColor;
     private float cornerRadiusPx;
     private float lineAlpha;
+    private float glowAlpha;
+    private int shadowColor;
     private boolean dark;
     private int configVersion;
 
@@ -71,11 +73,14 @@ public final class CouiActionKeyDrawable extends Drawable {
             int accentColor,
             float cornerRadiusPx,
             float lineAlpha,
+            float glowAlpha,
+            int shadowColor,
             boolean dark,
             int configVersion) {
         if (this.accentColor == accentColor
                 && Math.abs(this.cornerRadiusPx - cornerRadiusPx) < 0.25f
                 && Math.abs(this.lineAlpha - lineAlpha) < 0.005f
+                && this.glowAlpha == glowAlpha && this.shadowColor == shadowColor
                 && this.dark == dark
                 && this.configVersion == configVersion) {
             return;
@@ -83,6 +88,8 @@ public final class CouiActionKeyDrawable extends Drawable {
         this.accentColor = accentColor;
         this.cornerRadiusPx = cornerRadiusPx;
         this.lineAlpha = lineAlpha;
+        this.glowAlpha = glowAlpha;
+        this.shadowColor = shadowColor;
         this.dark = dark;
         this.configVersion = configVersion;
         clipW = -1;
@@ -173,8 +180,8 @@ public final class CouiActionKeyDrawable extends Drawable {
             canvas.translate(left, top);
             CouiContourShaderEngine.drawHardwareOrCached(
                     canvas, bitmapPaint, w, h, cornerRadiusPx, cornerRadiusPx, density,
-                    CouiContourShaderEngine.STYLE_ACTION, accentColor,
-                    lineAlpha, lineAlpha * 0.30f, dark, 0);
+                    CouiContourShaderEngine.STYLE_KEY, accentColor,
+                    lineAlpha, glowAlpha, dark, shadowColor);
 
             if (neighborGlowProgress > 0.004f && neighborRadiusPx > 1f) {
                 ensureClipPath(w, h, cornerRadiusPx);
