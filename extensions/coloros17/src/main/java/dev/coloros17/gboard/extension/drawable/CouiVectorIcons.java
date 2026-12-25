@@ -3,13 +3,11 @@ package dev.coloros17.gboard.extension.drawable;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.CornerPathEffect;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 /**
@@ -28,7 +26,7 @@ public final class CouiVectorIcons {
     public static final int ICON_RETURN = 10;
     public static final int ICON_DONE = 11;
     public static final int ICON_NEXT = 12;
-    public static final int ICON_WRITING_TOOLS_GRADIENT = 13;
+    public static final int ICON_WRITING_TOOLS = 13;
     public static final int ICON_CLOSE = 14;
 
     private CouiVectorIcons() {
@@ -166,8 +164,8 @@ public final class CouiVectorIcons {
                     case ICON_NEXT:
                         drawNext(canvas, scale);
                         break;
-                    case ICON_WRITING_TOOLS_GRADIENT:
-                        drawWritingToolsGradient(canvas, scale);
+                    case ICON_WRITING_TOOLS:
+                        drawWritingTools(canvas, scale);
                         break;
                     case ICON_CLOSE:
                         drawClose(canvas, scale);
@@ -320,20 +318,9 @@ public final class CouiVectorIcons {
             canvas.drawPath(path, strokePaint);
         }
 
-        /**
-         * Pastel gradient Writing Tools icon (diagonal outlined pencil with two 4-point sparkles).
-         */
-        private void drawWritingToolsGradient(Canvas canvas, float s) {
+        private void drawWritingTools(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
             strokePaint.setStrokeWidth(1.75f * s);
-
-            // Soft luminous pastel rainbow gradient across the outlined pencil
-            LinearGradient pencilGrad = new LinearGradient(
-                    5.0f * s, 19.0f * s, 18.5f * s, 5.5f * s,
-                    new int[]{0xFFC596FF, 0xFFF794CF, 0xFFFFB97A, 0xFFB0EB84, 0xFF82E8BE, 0xFF84CEFF},
-                    new float[]{0.0f, 0.24f, 0.48f, 0.68f, 0.84f, 1.0f},
-                    Shader.TileMode.CLAMP);
-            strokePaint.setShader(pencilGrad);
 
             // Outlined diagonal pencil body pointing toward bottom-left (5.2, 18.8)
             path.reset();
@@ -349,19 +336,10 @@ public final class CouiVectorIcons {
 
             // Eraser collar line near top-right of pencil
             canvas.drawLine(12.8f * s, 7.8f * s, 16.2f * s, 11.2f * s, strokePaint);
-            strokePaint.setShader(null);
-
-            // Upper-left 4-point pastel coral-peach sparkle
             fillPaint.setPathEffect(null);
-            fillPaint.setColor(0xFFFFA37D);
-            drawFourPointSparkle(canvas, 6.4f * s, 7.6f * s, 2.75f * s);
-
-            // Lower-right 4-point pastel sky-blue sparkle
-            fillPaint.setColor(0xFF7ECEFF);
-            drawFourPointSparkle(canvas, 17.6f * s, 16.9f * s, 2.75f * s);
-
-            // Restore fillPaint tint color
             fillPaint.setColor(color);
+            drawFourPointSparkle(canvas, 6.4f * s, 7.6f * s, 2.75f * s);
+            drawFourPointSparkle(canvas, 17.6f * s, 16.9f * s, 2.75f * s);
         }
 
         private void drawFourPointSparkle(Canvas canvas, float cx, float cy, float r) {

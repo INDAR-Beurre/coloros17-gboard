@@ -2,6 +2,8 @@ package dev.coloros17.gboard.extension.drawable;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
@@ -23,6 +25,7 @@ public final class CouiPanelContourDrawable extends Drawable {
     private float innerGlowAlpha;
     private boolean dark;
     private boolean enabled;
+    private float lastFadeEnd;
 
     public CouiPanelContourDrawable(float density) {
         this.density = density;
@@ -62,7 +65,13 @@ public final class CouiPanelContourDrawable extends Drawable {
         float stroke = Math.max(1f, density);
         float r = Math.max(0, topRadiusPx - stroke * 0.5f);
         int saved = canvas.save();
-        canvas.clipRect(b.left, b.top, b.right, b.top + topRadiusPx + stroke);
+        float fadeEnd = b.top + topRadiusPx + stroke;
+        if (fadeEnd != lastFadeEnd) {
+            paint.setShader(new LinearGradient(0, b.top, 0, fadeEnd, Color.WHITE,
+                    0x00ffffff, Shader.TileMode.CLAMP));
+            lastFadeEnd = fadeEnd;
+        }
+        canvas.clipRect(b.left, b.top, b.right, fadeEnd);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(stroke);
         paint.setColor(Color.WHITE);

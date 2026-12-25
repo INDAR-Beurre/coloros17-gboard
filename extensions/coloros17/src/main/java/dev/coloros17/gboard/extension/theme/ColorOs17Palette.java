@@ -130,7 +130,7 @@ public final class ColorOs17Palette {
 
         int panel = surface(dark ? 0xD4121419 : 0xDBE3E6EC, solid, cfg.panelOpacity);
         int letters = surface(dark ? 0xCC2F343E : 0xF7FFFFFF, solid, cfg.keyOpacity);
-        int modifier = surface(dark ? 0xD121242C : 0xEBD1D6E0, solid, cfg.keyOpacity);
+        int modifier = surface(dark ? 0xE6454C59 : 0xF5BCC4D1, solid, cfg.keyOpacity);
         int toolbar = surface(dark ? 0xCC2A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
         int chip = surface(dark ? 0xD62A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
         int popup = surface(dark ? 0xF5282C36 : 0xFCFFFFFF, solid, -1);

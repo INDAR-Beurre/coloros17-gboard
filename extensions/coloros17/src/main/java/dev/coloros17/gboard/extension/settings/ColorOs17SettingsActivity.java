@@ -240,9 +240,9 @@ public final class ColorOs17SettingsActivity extends Activity {
                 "Match toolbar and function keys.",
                 cfg.oppoIconsEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPPO_ICONS, v, false));
         addDivider(styleCard);
-        addSwitchRow(styleCard, "Writing tools gradient",
-                "Add color to the pencil icon.",
-                cfg.writingToolsGradientEnabled, v -> saveBool(ColorOs17Prefs.KEY_WRITING_TOOLS_GRADIENT, v, false));
+        addSwitchRow(styleCard, "Writing tools icon",
+                "Use the matching outline pencil.",
+                cfg.writingToolsIconEnabled, v -> saveBool(ColorOs17Prefs.KEY_WRITING_TOOLS_ICON, v, false));
         addDivider(styleCard);
         addSwitchRow(styleCard, "Hide top-row number hints",
                 "Hold a letter to type a number.",
