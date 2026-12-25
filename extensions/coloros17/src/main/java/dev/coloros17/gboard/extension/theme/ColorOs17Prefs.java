@@ -158,17 +158,17 @@ public final class ColorOs17Prefs {
     }
 
     public static boolean isReduceMotionActive(Context context) {
-        if (context == null) return false;
+        return animatorScale(context) <= 0f;
+    }
+
+    public static float animatorScale(Context context) {
         try {
-            float scale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     ? android.animation.ValueAnimator.getDurationScale()
-                    : Settings.Global.getFloat(
-                            context.getContentResolver(),
-                            Settings.Global.ANIMATOR_DURATION_SCALE,
-                            1f);
-            return scale <= 0.01f;
-        } catch (Throwable ignored) {
-            return false;
+                    : Settings.Global.getFloat(context.getContentResolver(),
+                            Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        } catch (RuntimeException ignored) {
+            return 1f;
         }
     }
 
@@ -363,21 +363,21 @@ public final class ColorOs17Prefs {
             return enabled
                     && spotlightEnabled
                     && effectiveTier(context) == TIER_FULL
-                    && (!respectPowerMode || !isReduceMotionActive(context));
+                    && !isReduceMotionActive(context);
         }
 
         public boolean effectiveNeighborGlow(Context context) {
             return enabled
                     && neighborGlowEnabled
                     && effectiveTier(context) == TIER_FULL
-                    && (!respectPowerMode || !isReduceMotionActive(context));
+                    && !isReduceMotionActive(context);
         }
 
         public boolean effectiveSpring(Context context) {
             return enabled
                     && springPressEnabled
                     && effectiveTier(context) != TIER_SOLID
-                    && (!respectPowerMode || !isReduceMotionActive(context));
+                    && !isReduceMotionActive(context);
         }
 
         public boolean effectiveBlur(Context context) {

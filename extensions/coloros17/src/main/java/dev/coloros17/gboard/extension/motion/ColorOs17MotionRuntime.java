@@ -22,6 +22,11 @@ public final class ColorOs17MotionRuntime {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
                 DampedSpringEngine.get().updateLiveTouchScreenPos(event.getRawX(), event.getRawY());
+            } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                int i = event.getActionIndex();
+                DampedSpringEngine.get().updateLiveTouchScreenPos(
+                        event.getRawX() + event.getX(i) - event.getX(),
+                        event.getRawY() + event.getY(i) - event.getY());
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 // Guaranteed release of every pressed key & neighbor glow the instant touch ends
                 DampedSpringEngine.get().releaseAllPressed();
