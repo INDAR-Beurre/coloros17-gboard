@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T19:50:00Z",
-  "description": "ColorOS 17 UI redesign & Rambler polish: crisp light-mode keys and restored dark-mode optical under-key glow, solid docked panel with clean straight top edge (no white corner slivers), blank space bar, unified toolbar icons and spacing, centered punctuation, calm COUI blue Enter & Rambler light bar with blue confirm button, clipboard image quick-paste & screenshot setting, and offline dictation steady-noise rejection.",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.2.0/patches-1.2.0.mpp",
+  "created_at": "2026-12-25T20:07:00Z",
+  "description": "Visual and animation polish on top of v1.2.0: cohesive bottom-row modifier styling for Emoji and Globe keys, refined GIF wordmark and optically centered Shift/Done icons with zero per-frame allocations, palette-matched key popups with ColorOS cubic ease-out lift and fixed first-layout pivot, flicker-free spotlight-driven press wash with live finger tracking, smoother 60/90/120Hz spring timing and neighbor-glow handoffs, and softer feathered top mist on dark rounded panel corners.",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.2.1/patches-1.2.1.mpp",
   "signature_download_url": "",
-  "version": "1.2.0"
+  "version": "1.2.1"
 }
