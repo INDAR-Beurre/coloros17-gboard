@@ -4,6 +4,7 @@ import android.content.Context;
 import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
 import android.graphics.drawable.Icon;
+import android.graphics.drawable.GradientDrawable;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -42,6 +43,7 @@ import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
 import dev.coloros17.gboard.extension.theme.ColorOs17Palette;
 import dev.coloros17.gboard.extension.theme.ColorOs17Prefs;
 import dev.coloros17.gboard.extension.theme.CouiTypefaceLoader;
+import dev.coloros17.gboard.extension.theme.HctColorUtil;
 
 /**
  * Main UI orchestrator hooked onto Gboard's InputView and AccessPointsPanelV2 lifecycles.
@@ -73,6 +75,33 @@ public final class ColorOs17KeyboardRuntime {
     private static WeakReference<SessionState> activeSessionRef;
 
     private ColorOs17KeyboardRuntime() {
+    }
+
+    public static void tintRambler(View view, int[] light, int[] dark) {
+        try {
+            if (light == null || dark == null || light.length < 2 || dark.length < 2) return;
+            Context context = view.getContext();
+            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(context);
+            if (!cfg.enabled || cfg.ramblerMode == ColorOs17Prefs.BAR_WALLPAPER) return;
+            int accent = ramblerAccent(context, cfg);
+            // The native energy palette may substitute another wallpaper hue for the seed.
+            light[1] = dark[1] = accent;
+            light[0] = dark[0] = Color.argb(255, (Color.red(accent) + 255) / 2,
+                    (Color.green(accent) + 255) / 2, (Color.blue(accent) + 255) / 2);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private static int ramblerAccent(Context context, ColorOs17Prefs.Config cfg) {
+        boolean dark = ColorOs17Palette.resolveDarkMode(context, cfg);
+        if (cfg.ramblerMode == ColorOs17Prefs.BAR_CUSTOM) return cfg.ramblerColor;
+        if (cfg.ramblerMode == ColorOs17Prefs.BAR_ENTER) {
+            if (cfg.enterAccentMode == ColorOs17Prefs.ACCENT_MATCH_KEYS) {
+                return ColorOs17Palette.resolve(context, cfg).letterKeyFill | 0xff000000;
+            }
+            return ColorOs17Palette.resolveEnterAccent(context, cfg, dark);
+        }
+        return dark ? HctColorUtil.COUI_BLUE_DARK : HctColorUtil.COUI_BLUE_LIGHT;
     }
 
     public static void adjustDockedInsets(InputMethodService service, InputMethodService.Insets insets) {
@@ -916,6 +945,16 @@ public final class ColorOs17KeyboardRuntime {
         View ramblerConfirmSlot = state.ramblerConfirmSlot != null ? state.ramblerConfirmSlot.get() : null;
         if (ramblerConfirmSlot != null) {
             releaseToGboard(ramblerConfirmSlot, palette.primaryText, state);
+            View host = state.lightBarHost == null ? null : state.lightBarHost.get();
+            if (host != null) {
+                if (cfg.ramblerMode != ColorOs17Prefs.BAR_WALLPAPER) {
+                    int accent = ramblerAccent(host.getContext(), cfg);
+                    int foreground = cfg.ramblerMode == ColorOs17Prefs.BAR_BLUE
+                            ? Color.WHITE : HctColorUtil.contrastForeground(accent);
+                    tintConfirm(ramblerConfirmSlot, accent, foreground, state);
+                }
+                state.voiceStyles.fade(host, palette.panelFill, density);
+            }
         }
         applyBodySidePadding(state, cfg.sidePaddingDp, density);
 
@@ -1127,7 +1166,59 @@ public final class ColorOs17KeyboardRuntime {
         }
     }
 
+    private static void tintConfirm(View view, int fill, int ink, SessionState state) {
+        if (view instanceof ImageView image && view.getTag() instanceof String tag) {
+            if (tag.startsWith(".background-icon.for-sticky-mic")
+                    || tag.startsWith(".voice-active-mic-circle")) {
+                state.voiceStyles.tint(image, fill);
+            } else if (tag.startsWith(".icon.for-header-icon.for-mic")) {
+                state.voiceStyles.tint(image, ink);
+            }
+        } else if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) tintConfirm(group.getChildAt(i), fill, ink, state);
+        }
+    }
+
+    private static final class VoiceStyles {
+        final Map<ImageView, ColorStateList> original = new IdentityHashMap<>();
+        final Map<ImageView, ColorStateList> installed = new IdentityHashMap<>();
+        GradientDrawable fade;
+        View owner;
+        int fadeColor;
+
+        void tint(ImageView image, int color) {
+            original.put(image, image.getImageTintList());
+            ColorStateList tint = ColorStateList.valueOf(color);
+            installed.put(image, tint);
+            image.setImageTintList(tint);
+        }
+
+        void fade(View host, int color, float density) {
+            if (fade == null || color != fadeColor) {
+                fadeColor = color;
+                fade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{color & 0x00ffffff, (color & 0x00ffffff) | 0x40000000, color | 0xff000000});
+            }
+            int h = host.getHeight();
+            fade.setBounds(0, Math.max(0, h - Math.round(14 * density)), host.getWidth(), h);
+            owner = host;
+            host.getOverlay().add(fade);
+        }
+
+        void restore() {
+            if (owner != null) owner.getOverlay().remove(fade);
+            owner = null;
+            for (Map.Entry<ImageView, ColorStateList> entry : original.entrySet()) {
+                ImageView image = entry.getKey();
+                if (image.getImageTintList() == installed.get(image)) image.setImageTintList(entry.getValue());
+            }
+            original.clear();
+            installed.clear();
+        }
+    }
+
     private static void updateRamblerState(View header, SessionState state) {
+        state.voiceStyles.restore();
         View host = RamblerCompat.findLightBarHost(header);
         boolean session = RamblerCompat.isSessionVisible(header);
         state.ramblerActive = session || host != null;
@@ -1177,6 +1268,7 @@ public final class ColorOs17KeyboardRuntime {
     }
 
     private static void clearRamblerState(SessionState state) {
+        state.voiceStyles.restore();
         restoreHostPadding(state);
         state.ramblerActive = false;
         state.lightBarHost = null;
@@ -2713,6 +2805,7 @@ public final class ColorOs17KeyboardRuntime {
 
         boolean structureDirty = true;
         final int[] location = new int[2];
+        final VoiceStyles voiceStyles = new VoiceStyles();
         boolean ramblerActive;
         boolean awaitingBarLayout;
         WeakReference<View> lightBarHost;

@@ -1,6 +1,7 @@
 package dev.coloros17.gboard.patches
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.classDefByStrings
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
@@ -10,6 +11,8 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import dev.jason.gboardpatches.patches.gboard.shared.addInstructionsBeforeReturnOnAllPaths
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
@@ -45,6 +48,34 @@ internal val colorOs17UiPatch = patch(
     extendWith("extensions/coloros17-gboard.mpe")
 
     execute {
+        val bar = classDefByStrings("in_color_start").flatMap { owner ->
+            mutableClassDefBy(owner.type).methods.filter { method ->
+                method.parameterTypes.map { it.toString() } == listOf("Landroid/view/View;", "F") &&
+                    method.accessFlags and AccessFlags.STATIC.value != 0 &&
+                    method.implementation?.instructions?.any {
+                        ((it as? ReferenceInstruction)?.reference as? StringReference)?.string == ".keytop.for-action-key"
+                    } == true
+            }
+        }.single()
+        val code = bar.implementation!!.instructions
+        val colors = code.indices.filter { i ->
+            val ref = (code[i] as? ReferenceInstruction)?.reference as? MethodReference
+            code[i].opcode == Opcode.INVOKE_STATIC && ref?.returnType == "[I" &&
+                ref.parameterTypes.map { it.toString() } == listOf("I", "Landroid/content/Context;", "I")
+        }
+        check(colors.size == 2 && colors[1] == colors[0] + 3)
+        val (light, dark) = colors.map {
+            check(code[it + 1].opcode == Opcode.MOVE_RESULT_OBJECT)
+            (code[it + 1] as OneRegisterInstruction).registerA
+        }
+        // Reuse the consumed palette mode register until its next assignment.
+        val temp = (code[colors.first()] as Instruction35c).registerE
+        check(temp != light && temp != dark && maxOf(light, dark) <= 15)
+        bar.addInstructions(colors.last() + 2, """
+            move-object/from16 v$temp, p0
+            invoke-static {v$temp, v$light, v$dark}, $KEYBOARD_RUNTIME->tintRambler(Landroid/view/View;[I[I)V
+        """.trimIndent())
+
         val insetsType = "Landroid/inputmethodservice/InputMethodService\$Insets;"
         val compute = mutableClassDefBy("Lpki;").methods.single {
             it.name == "onComputeInsets" && it.parameterTypes.map { p -> p.toString() } == listOf(insetsType)

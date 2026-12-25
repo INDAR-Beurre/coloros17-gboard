@@ -314,11 +314,19 @@ public final class ColorOs17SettingsActivity extends Activity {
                     saveInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE, mode, true);
                 });
         addDivider(enterCard);
-        addSwatchRow(enterCard, cfg.enterCustomColor);
+        addSwatchRow(enterCard, cfg.enterCustomColor, false);
         addDivider(enterCard);
         addSwitchRow(enterCard, "ColorOS vibrancy boost",
                 "Make the wallpaper accent more vivid.",
                 cfg.enterMonetBoost, v -> saveBool(ColorOs17Prefs.KEY_ENTER_MONET_BOOST, v, true));
+
+        addDivider(enterCard);
+        addSegmentRow(enterCard, "Rambler light bar",
+                new String[]{"Blue", "Enter", "Wallpaper", "Custom"}, cfg.ramblerMode,
+                idx -> saveInt(ColorOs17Prefs.KEY_RAMBLER_MODE, idx, true));
+        if (cfg.ramblerMode == ColorOs17Prefs.BAR_CUSTOM) {
+            addSwatchRow(enterCard, cfg.ramblerColor, true);
+        }
 
         // 6. Motion, Popups & Haptics
         addSectionHeader("Motion, popups & haptics");
@@ -491,6 +499,7 @@ public final class ColorOs17SettingsActivity extends Activity {
             btn.setText(labels[i]);
             btn.setGravity(Gravity.CENTER);
             btn.setSingleLine(true);
+            if (Build.VERSION.SDK_INT >= 26) btn.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
             btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, labels.length > 4 ? 11.8f : 13f);
             btn.setPadding(dp(labels.length > 4 ? 3 : 6), dp(9), dp(labels.length > 4 ? 3 : 6), dp(9));
             styleSegmentButton(btn, i == selectedIndex);
@@ -613,7 +622,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         card.addView(wrap);
     }
 
-    private void addSwatchRow(LinearLayout card, int selectedColor) {
+    private void addSwatchRow(LinearLayout card, int selectedColor, boolean rambler) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(INSET), dp(MEDIUM), dp(INSET), dp(INSET));
@@ -640,13 +649,15 @@ public final class ColorOs17SettingsActivity extends Activity {
             if ((color & 0xFFFFFF) == (selectedColor & 0xFFFFFF)) {
                 gd.setStroke(dp(2.5f), uiDark ? 0xFFFFFFFF : 0xFF111111);
             }
+            dot.setContentDescription(String.format("#%06X", color & 0xFFFFFF));
             dot.setBackground(gd);
             dot.setOnClickListener(v -> {
                 SharedPreferences sp = ColorOs17Prefs.prefs(this);
                 if (sp != null) {
                     sp.edit()
-                            .putInt(ColorOs17Prefs.KEY_ENTER_CUSTOM_COLOR, color)
-                            .putInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE, ColorOs17Prefs.ACCENT_CUSTOM)
+                            .putInt(rambler ? ColorOs17Prefs.KEY_RAMBLER_COLOR : ColorOs17Prefs.KEY_ENTER_CUSTOM_COLOR, color)
+                            .putInt(rambler ? ColorOs17Prefs.KEY_RAMBLER_MODE : ColorOs17Prefs.KEY_ENTER_ACCENT_MODE,
+                                    rambler ? ColorOs17Prefs.BAR_CUSTOM : ColorOs17Prefs.ACCENT_CUSTOM)
                             .apply();
                     ColorOs17Prefs.notifyChanged();
                     rebuildUi();

@@ -51,6 +51,12 @@ public final class ColorOs17Prefs {
     public static final String KEY_CONTOUR_INTENSITY = "contour_intensity";
     public static final String KEY_PANEL_TOP_GLOW = "panel_top_glow";
     public static final String KEY_KEY_CONTOUR = "key_contour";
+    public static final String KEY_RAMBLER_MODE = "rambler_bar_mode";
+    public static final String KEY_RAMBLER_COLOR = "rambler_bar_color";
+    public static final int BAR_BLUE = 0;
+    public static final int BAR_ENTER = 1;
+    public static final int BAR_WALLPAPER = 2;
+    public static final int BAR_CUSTOM = 3;
     public static final String KEY_ENTER_ACCENT_MODE = "enter_accent_mode";
     public static final String KEY_ENTER_CUSTOM_COLOR = "enter_custom_color";
     public static final String KEY_ENTER_MONET_BOOST = "enter_monet_boost";
@@ -188,6 +194,7 @@ public final class ColorOs17Prefs {
                 true,
                 ACCENT_COUI_BLUE,
                 DEFAULT_CUSTOM_ENTER_COLOR,
+                BAR_BLUE, DEFAULT_CUSTOM_ENTER_COLOR,
                 true,
                 true,
                 SPRING_NORMAL,
@@ -221,6 +228,7 @@ public final class ColorOs17Prefs {
         public final boolean keyContourEnabled;
         public final int enterAccentMode;
         public final int enterCustomColor;
+        public final int ramblerMode, ramblerColor;
         public final boolean enterMonetBoost;
         public final boolean springPressEnabled;
         public final int springStrength;
@@ -254,6 +262,7 @@ public final class ColorOs17Prefs {
                 boolean keyContourEnabled,
                 int enterAccentMode,
                 int enterCustomColor,
+                int ramblerMode, int ramblerColor,
                 boolean enterMonetBoost,
                 boolean springPressEnabled,
                 int springStrength,
@@ -285,6 +294,8 @@ public final class ColorOs17Prefs {
             this.keyContourEnabled = keyContourEnabled;
             this.enterAccentMode = enterAccentMode;
             this.enterCustomColor = enterCustomColor;
+            this.ramblerMode = ramblerMode;
+            this.ramblerColor = ramblerColor;
             this.enterMonetBoost = enterMonetBoost;
             this.springPressEnabled = springPressEnabled;
             this.springStrength = springStrength;
@@ -327,6 +338,8 @@ public final class ColorOs17Prefs {
                     sp.getBoolean(KEY_KEY_CONTOUR, true),
                     clamp(sp.getInt(KEY_ENTER_ACCENT_MODE, ACCENT_COUI_BLUE), ACCENT_MONET, ACCENT_MATCH_KEYS),
                     sp.getInt(KEY_ENTER_CUSTOM_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
+                    clamp(sp.getInt(KEY_RAMBLER_MODE, BAR_BLUE), BAR_BLUE, BAR_CUSTOM),
+                    sp.getInt(KEY_RAMBLER_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
                     sp.getBoolean(KEY_ENTER_MONET_BOOST, true),
                     sp.getBoolean(KEY_SPRING_PRESS, true),
                     clamp(sp.getInt(KEY_SPRING_STRENGTH, SPRING_NORMAL), SPRING_SUBTLE, SPRING_BOUNCY),
