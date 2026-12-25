@@ -124,9 +124,9 @@ public final class OfflineSettings {
         row.setText(pack.label + (selected ? "   ✓" : ""));
         row.setContentDescription((selected ? "Installed, " : "Download ") + pack.label);
         row.setSelected(selected);
-        row.setClickable("'!selected);
+        row.setClickable(!selected);
         row.setFocusable(!selected);
-        row.setTextColor(selected ? accent : primary);'"
+        row.setTextColor(selected ? accent : primary);
     }
 
     private void refresh() {

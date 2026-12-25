@@ -703,6 +703,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         try {
             Window window = getWindow();
             if (window == null) return;
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bgColor));
             window.setStatusBarColor(bgColor);
             window.setNavigationBarColor(bgColor);
             View decor = window.peekDecorView();
@@ -749,8 +750,8 @@ public final class ColorOs17SettingsActivity extends Activity {
         }
 
         void setChecked(boolean value, boolean animate) {
-            if (animator "'!= null) animator.cancel();
-            this.checked = value;'"
+            if (animator != null) animator.cancel();
+            this.checked = value;
             float target = value ? 1f : 0f;
             if (!animate) {
                 this.progress = target;
@@ -770,13 +771,13 @@ public final class ColorOs17SettingsActivity extends Activity {
 
         @Override
         protected void onDetachedFromWindow() {
-            if (animator "'!= null) animator.cancel();
+            if (animator != null) animator.cancel();
             progress = checked ? 1f : 0f;
             super.onDetachedFromWindow();
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {'"
+        protected void onDraw(Canvas canvas) {
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
