@@ -6,6 +6,11 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import dev.jason.gboardpatches.patches.gboard.shared.addInstructionsBeforeReturnOnAllPaths
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
@@ -40,6 +45,35 @@ internal val colorOs17UiPatch = patch(
     extendWith("extensions/coloros17-gboard.mpe")
 
     execute {
+        val insetsType = "Landroid/inputmethodservice/InputMethodService\$Insets;"
+        val compute = mutableClassDefBy("Lpki;").methods.single {
+            it.name == "onComputeInsets" && it.parameterTypes.map { p -> p.toString() } == listOf(insetsType)
+        }
+        val exits = compute.implementation!!.instructions
+            .mapIndexedNotNull { i, op -> i.takeIf { op.opcode == Opcode.RETURN_VOID } }
+        check(exits.isNotEmpty())
+        exits.asReversed().forEach { index ->
+            compute.addInstructionsBeforeReturnOnAllPaths(index,
+                "invoke-static/range {p0 .. p1}, $KEYBOARD_RUNTIME->adjustDockedInsets(Landroid/inputmethodservice/InputMethodService;$insetsType)V")
+        }
+
+        val request = mutableClassDefBy("Lgge;").methods.single {
+            it.name == "e" && it.returnType == "Landroid/view/inputmethod/InlineSuggestionsRequest;"
+        }
+        val instructions = request.implementation!!.instructions
+        val styleIndex = instructions.indices.single { index ->
+            val ref = (instructions[index] as? ReferenceInstruction)?.reference as? MethodReference
+            ref?.parameterTypes?.map { it.toString() } == listOf(
+                "Landroid/widget/inline/InlinePresentationSpec\$Builder;", "Landroid/os/Bundle;")
+        }
+        val bundle = (instructions[styleIndex] as Instruction35c).registerD
+        // The version key in v3 is dead after putStringArrayList. p1 is outside invoke-static's range.
+        check(bundle != 3 && (instructions[styleIndex - 1] as Instruction35c).registerD == 3)
+        request.addInstructions(styleIndex, """
+            move-object/from16 v3, p1
+            invoke-static {v3, v$bundle}, $KEYBOARD_RUNTIME->styleInlineSuggestions(Landroid/content/Context;Landroid/os/Bundle;)V
+        """.trimIndent())
+
         // 1. InputView lifecycle hooks (live backdrop blur, contour glow, keycaps, Monet Enter, seamless nav)
         val inputView = mutableClassDefBy(INPUT_VIEW_CLASS)
         hookOrAddOverride(

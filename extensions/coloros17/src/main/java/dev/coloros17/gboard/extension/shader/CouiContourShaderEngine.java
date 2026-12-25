@@ -30,6 +30,8 @@ public final class CouiContourShaderEngine {
     public static final int STYLE_POPUP = 4;
 
     private static final LruCache<String, Bitmap> BITMAP_CACHE = new LruCache<>(64);
+    private static final ThreadLocal<Paint> KEY_FILL =
+            ThreadLocal.withInitial(() -> new Paint(Paint.ANTI_ALIAS_FLAG));
     private static final Object SHADER_LOCK = new Object();
     private static final Paint AGSL_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -228,7 +230,8 @@ public final class CouiContourShaderEngine {
             boolean dark,
             int shadowColor) {
         if (width <= 0 || height <= 0) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated()) {
+        if (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE
+                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated())) {
             drawSurfaceToCanvas(canvas, width, height, topRadiusPx, bottomRadiusPx, density,
                     style, fillArgb, lineAlpha, innerGlowAlpha, dark, shadowColor);
             return;
@@ -257,19 +260,13 @@ public final class CouiContourShaderEngine {
             float innerGlowAlpha,
             boolean dark,
             int shadowColor) {
-        float shadowPadBottom = 0f;
-        if (!dark && shadowColor != 0 && Color.alpha(shadowColor) > 0
-                && (style == STYLE_KEY || style == STYLE_CIRCLE || style == STYLE_POPUP)) {
-            shadowPadBottom = Math.max(1f, density * 0.9f);
-            Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            shadowPaint.setColor(shadowColor);
-            float r = Math.min(topRadiusPx, Math.min(width, height) * 0.5f);
-            RectF shadowRect = new RectF(1.2f * density, shadowPadBottom,
-                    width - 1.2f * density, height);
-            canvas.drawRoundRect(shadowRect, r, r, shadowPaint);
+        if (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE) {
+            Paint fill = KEY_FILL.get();
+            fill.setColor(fillArgb);
+            canvas.drawRoundRect(0, 0, width, height, topRadiusPx, topRadiusPx, fill);
+            return;
         }
-
-        int drawH = Math.max(1, Math.round(height - shadowPadBottom));
+        int drawH = height;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && canvas.isHardwareAccelerated()
                 && drawWithAgsl(canvas, width, drawH, topRadiusPx, bottomRadiusPx, density,

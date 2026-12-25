@@ -1,6 +1,9 @@
 package dev.coloros17.gboard.extension.runtime;
 
 import android.content.Context;
+import android.inputmethodservice.InputMethodService;
+import android.os.Bundle;
+import android.graphics.drawable.Icon;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -70,6 +73,50 @@ public final class ColorOs17KeyboardRuntime {
     private static WeakReference<SessionState> activeSessionRef;
 
     private ColorOs17KeyboardRuntime() {
+    }
+
+    public static void adjustDockedInsets(InputMethodService service, InputMethodService.Insets insets) {
+        try {
+            SessionState state = activeSessionRef == null ? null : activeSessionRef.get();
+            if (state == null || state.hiding || state.ramblerActive || state.keyboardRoot == null
+                    || service.isFullscreenMode() || service.isExtractViewShown()) return;
+            View root = state.keyboardRoot.get();
+            if (root == null || !root.isShown() || !DOCKED_ROOT_TAG.equals(root.getTag())
+                    || root.getWidth() != root.getRootView().getWidth()) return;
+            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(service);
+            if (!cfg.enabled || cfg.panelCornerDp <= 0) return;
+            root.getLocationInWindow(state.location);
+            int top = state.location[1];
+            if (top <= 0 || Math.abs(insets.contentTopInsets - top) > 2
+                    || Math.abs(insets.visibleTopInsets - top) > 2) return;
+            int radius = Math.round(cfg.panelCornerDp * root.getResources().getDisplayMetrics().density);
+            if (insets.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT) {
+                insets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_VISIBLE;
+            }
+            // Let resize clients paint behind the arc. Keep the true visible edge for pan and hit testing.
+            insets.contentTopInsets = top + Math.min(radius, root.getHeight() / 4);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    public static void styleInlineSuggestions(Context context, Bundle styles) {
+        try {
+            Bundle v1 = styles.getBundle("androidx.autofill.inline.ui.version:v1");
+            if (v1 == null || !ColorOs17Prefs.isUserUnlocked(context)) return;
+            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(context);
+            if (!cfg.enabled) return;
+            ColorOs17Palette palette = ColorOs17Palette.resolve(context, cfg);
+            Bundle chip = v1.getBundle("chip_style");
+            if (chip != null && chip.get("background") instanceof Icon background) {
+                background.setTintMode(PorterDuff.Mode.SRC_IN);
+                background.setTint(palette.dark ? 0xff303035 : 0xfffafafd);
+            }
+            Bundle title = v1.getBundle("title_style");
+            Bundle subtitle = v1.getBundle("subtitle_style");
+            if (title != null) title.putInt("text_color", palette.primaryText);
+            if (subtitle != null) subtitle.putInt("text_color", palette.secondaryText);
+        } catch (RuntimeException ignored) {
+        }
     }
 
     public static void onAccessPointsPanelAttached(View panelView) {
@@ -716,7 +763,8 @@ public final class ColorOs17KeyboardRuntime {
         }
 
         // Top toolbar circular buttons, back buttons, mic pills, and one-handed side controls.
-        if (tag.equals(".access-point-menu-icon")
+        if (tag.equals(".keyboard-device-intelligence-action-icon")
+                || tag.equals(".access-point-menu-icon")
                 || tag.startsWith(".access-point-menu-icon.")
                 || tag.equals(".access-point-entry-menu-icon")
                 || tag.startsWith(".access-point-entry-menu-icon.")
@@ -824,7 +872,7 @@ public final class ColorOs17KeyboardRuntime {
         float circleGlow = keyContour ? palette.circleInnerGlowAlpha : 0f;
 
         boolean forceTextColors = cfg.themeMode != ColorOs17Prefs.THEME_AUTO;
-        if (!forceTextColors) {
+        if (!forceTextColors && state.appliedConfigVersion != cfg.version) {
             restoreTintedViews(state);
         }
         if (!cfg.oppoIconsEnabled) {
@@ -917,7 +965,7 @@ public final class ColorOs17KeyboardRuntime {
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_LETTER,
                             palette.letterKeyFill, palette.modifierActivatedFill,
                             keyRadiusPx, keyLine, keyGlow, false, palette, density, state);
-                    styleKeyContent(v, false, forceTextColors, lettersUppercase, cfg, keyTypeface,
+                    styleKeyContent(v, false, true, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
 
@@ -925,7 +973,7 @@ public final class ColorOs17KeyboardRuntime {
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_MODIFIER,
                             palette.modifierKeyFill, palette.modifierActivatedFill,
                             keyRadiusPx, keyLine, keyGlow, false, palette, density, state);
-                    styleKeyContent(v, false, forceTextColors, lettersUppercase, cfg, keyTypeface,
+                    styleKeyContent(v, false, true, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
 
@@ -1760,7 +1808,8 @@ public final class ColorOs17KeyboardRuntime {
                 break;
             }
         }
-        if (tag.startsWith(".background-icon.for-mic") || tag.startsWith(".background-icon.for-sticky-mic")) {
+        if (tag.startsWith(".background-icon.for-mic") || tag.startsWith(".background-icon.for-sticky-mic")
+                || tag.equals(".keyboard-device-intelligence-action-icon")) {
             // Promote mic pill to its outer FrameLayout slot so it matches the 43.5dp toolbar circles.
             if (iconOrPill.getParent() instanceof View parent) {
                 int pw = parent.getWidth();
@@ -1913,9 +1962,10 @@ public final class ColorOs17KeyboardRuntime {
             if (!isSubLabel) {
                 applyKeyFontScale(tv, cfg.keyFontScalePct, state);
                 boolean punctuation = ",".contentEquals(tv.getText()) || ".".contentEquals(tv.getText());
-                if (punctuation) {
+                boolean atSign = "@".contentEquals(tv.getText());
+                if (punctuation || atSign) {
                     state.labelOffsets.putIfAbsent(tv, tv.getTranslationY());
-                    tv.setTranslationY(state.labelOffsets.get(tv) - tv.getTextSize() * 0.24f);
+                    tv.setTranslationY(state.labelOffsets.get(tv) - tv.getTextSize() * (atSign ? 0.08f : 0.24f));
                 } else {
                     Float offset = state.labelOffsets.remove(tv);
                     if (offset != null) tv.setTranslationY(offset);
@@ -1926,7 +1976,7 @@ public final class ColorOs17KeyboardRuntime {
                 if (!state.originalTextColors.containsKey(tv)) {
                     state.originalTextColors.put(tv, tv.getTextColors());
                 }
-                tv.setTextColor(color);
+                if (tv.getCurrentTextColor() != color) tv.setTextColor(color);
                 if (tag.contains(".label.for-function-key")
                         || (state.tintCanary == null && !isSubLabel && tv.getText() != null && tv.getText().length() > 0)) {
                     state.tintCanary = new WeakReference<>(tv);
@@ -2672,6 +2722,7 @@ public final class ColorOs17KeyboardRuntime {
         WeakReference<TextView> letterCaseCanary;
 
         boolean structureDirty = true;
+        final int[] location = new int[2];
         boolean ramblerActive;
         boolean awaitingBarLayout;
         WeakReference<View> lightBarHost;
