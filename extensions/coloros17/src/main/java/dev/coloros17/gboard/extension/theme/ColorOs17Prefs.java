@@ -80,7 +80,7 @@ public final class ColorOs17Prefs {
     public static final int DEFAULT_BLUR_RADIUS = 48;
     public static final int DEFAULT_PANEL_OPACITY_AUTO = -1;
     public static final int DEFAULT_KEY_OPACITY_AUTO = -1;
-    public static final int DEFAULT_PANEL_CORNER_DP = 24;
+    public static final int DEFAULT_PANEL_CORNER_DP = 0;
     public static final int DEFAULT_KEY_CORNER_DP = 9;
     public static final int DEFAULT_CONTOUR_INTENSITY = 80;
     public static final int DEFAULT_CUSTOM_ENTER_COLOR = 0xFFFF2E93;
@@ -207,7 +207,7 @@ public final class ColorOs17Prefs {
                 true,
                 true,
                 true,
-                true,
+                false,
                 DEFAULT_SIDE_PADDING_DP,
                 DEFAULT_FONT_SCALE_PCT,
                 true
@@ -352,7 +352,7 @@ public final class ColorOs17Prefs {
                     sp.getBoolean(KEY_HIDE_SUB_LABELS, true),
                     sp.getBoolean(KEY_OPPO_ICONS, true),
                     sp.getBoolean(KEY_OPPO_FONT, true),
-                    sp.getBoolean(KEY_RIGHT_ALIGN_TOOLBAR, true),
+                    sp.getBoolean(KEY_RIGHT_ALIGN_TOOLBAR, false),
                     clamp(sp.getInt(KEY_SIDE_PADDING_DP, DEFAULT_SIDE_PADDING_DP), 0, 24),
                     clamp(sp.getInt(KEY_FONT_SCALE_PCT, DEFAULT_FONT_SCALE_PCT), 80, 130),
                     sp.getBoolean(KEY_WRITING_TOOLS_ICON, true)

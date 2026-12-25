@@ -221,7 +221,7 @@ public final class CouiVectorIcons {
         private void drawShift(Canvas canvas, float s, int mode) {
             boolean locked = (mode == 2) || (mode == 0 && selected);
             boolean filled = (mode == 1) || locked || (mode == 0 && activated);
-            float liftY = locked ? -1.45f * s : 0f;
+            float liftY = locked ? -1.0f * s : 0.45f * s;
 
             strokePaint.setStrokeWidth(1.75f * s);
             CornerPathEffect corner = new CornerPathEffect(1.45f * s);
@@ -313,9 +313,9 @@ public final class CouiVectorIcons {
             strokePaint.setPathEffect(null);
             strokePaint.setStrokeWidth(1.75f * s);
             for (int i = 0; i < 4; i++) {
-                float x = (5f + 8.4f * (i % 2)) * s;
-                float y = (5f + 8.4f * (i / 2)) * s;
-                rectF.set(x, y, x + 5.6f * s, y + 5.6f * s);
+                float x = (4.5f + 9.6f * (i % 2)) * s;
+                float y = (4.5f + 9.6f * (i / 2)) * s;
+                rectF.set(x, y, x + 5.4f * s, y + 5.4f * s);
                 canvas.drawRoundRect(rectF, 1.5f * s, 1.5f * s, strokePaint);
             }
         }
@@ -357,7 +357,7 @@ public final class CouiVectorIcons {
          */
         private void drawDone(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
-            strokePaint.setStrokeWidth(1.75f * s);
+            strokePaint.setStrokeWidth(2.0f * s);
             path.reset();
             path.moveTo(5.2f * s, 12.4f * s);
             path.lineTo(9.8f * s, 17.0f * s);

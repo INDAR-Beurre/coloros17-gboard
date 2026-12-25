@@ -8,12 +8,12 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import dev.jason.gboardpatches.patches.gboard.shared.addInstructionsBeforeReturnOnAllPaths
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
@@ -68,25 +68,17 @@ internal val colorOs17UiPatch = patch(
             check(code[it + 1].opcode == Opcode.MOVE_RESULT_OBJECT)
             (code[it + 1] as OneRegisterInstruction).registerA
         }
-        // Reuse the consumed palette mode register until its next assignment.
+        // No register is free here. Borrow the palette mode constant and restore it, as later code reads it again.
         val temp = (code[colors.first()] as Instruction35c).registerE
+        val constant = code[colors.first() - 1]
+        check(constant.opcode == Opcode.CONST_4 && (constant as OneRegisterInstruction).registerA == temp)
+        val mode = (constant as NarrowLiteralInstruction).narrowLiteral
         check(temp != light && temp != dark && maxOf(light, dark) <= 15)
         bar.addInstructions(colors.last() + 2, """
             move-object/from16 v$temp, p0
             invoke-static {v$temp, v$light, v$dark}, $KEYBOARD_RUNTIME->tintRambler(Landroid/view/View;[I[I)V
+            const/4 v$temp, $mode
         """.trimIndent())
-
-        val insetsType = "Landroid/inputmethodservice/InputMethodService\$Insets;"
-        val compute = mutableClassDefBy("Lpki;").methods.single {
-            it.name == "onComputeInsets" && it.parameterTypes.map { p -> p.toString() } == listOf(insetsType)
-        }
-        val exits = compute.implementation!!.instructions
-            .mapIndexedNotNull { i, op -> i.takeIf { op.opcode == Opcode.RETURN_VOID } }
-        check(exits.isNotEmpty())
-        exits.asReversed().forEach { index ->
-            compute.addInstructionsBeforeReturnOnAllPaths(index,
-                "invoke-static/range {p0 .. p1}, $KEYBOARD_RUNTIME->adjustDockedInsets(Landroid/inputmethodservice/InputMethodService;$insetsType)V")
-        }
 
         val request = mutableClassDefBy("Lgge;").methods.single {
             it.name == "e" && it.returnType == "Landroid/view/inputmethod/InlineSuggestionsRequest;"

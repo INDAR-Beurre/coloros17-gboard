@@ -1,7 +1,6 @@
 package dev.coloros17.gboard.extension.runtime;
 
 import android.content.Context;
-import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
 import android.graphics.drawable.Icon;
 import android.graphics.drawable.GradientDrawable;
@@ -102,30 +101,6 @@ public final class ColorOs17KeyboardRuntime {
             return ColorOs17Palette.resolveEnterAccent(context, cfg, dark);
         }
         return dark ? HctColorUtil.COUI_BLUE_DARK : HctColorUtil.COUI_BLUE_LIGHT;
-    }
-
-    public static void adjustDockedInsets(InputMethodService service, InputMethodService.Insets insets) {
-        try {
-            SessionState state = activeSessionRef == null ? null : activeSessionRef.get();
-            if (state == null || state.hiding || state.ramblerActive || state.keyboardRoot == null
-                    || service.isFullscreenMode() || service.isExtractViewShown()) return;
-            View root = state.keyboardRoot.get();
-            if (root == null || !root.isShown() || !DOCKED_ROOT_TAG.equals(root.getTag())
-                    || root.getWidth() != root.getRootView().getWidth()) return;
-            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(service);
-            if (!cfg.enabled || cfg.panelCornerDp <= 0) return;
-            root.getLocationInWindow(state.location);
-            int top = state.location[1];
-            if (top <= 0 || Math.abs(insets.contentTopInsets - top) > 2
-                    || Math.abs(insets.visibleTopInsets - top) > 2) return;
-            int radius = Math.round(cfg.panelCornerDp * root.getResources().getDisplayMetrics().density);
-            if (insets.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT) {
-                insets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_VISIBLE;
-            }
-            // Let resize clients paint behind the arc. Keep the true visible edge for pan and hit testing.
-            insets.contentTopInsets = top + Math.min(radius, root.getHeight() / 4);
-        } catch (RuntimeException ignored) {
-        }
     }
 
     public static void styleInlineSuggestions(Context context, Bundle styles) {
@@ -554,7 +529,11 @@ public final class ColorOs17KeyboardRuntime {
             // Gboard adds and removes the light bar without a layout pass.
             View host = state.lightBarHost != null ? state.lightBarHost.get() : null;
             View header = state.mainHeaderArea != null ? state.mainHeaderArea.get() : null;
+            View confirm = state.ramblerConfirmSlot != null ? state.ramblerConfirmSlot.get() : null;
             if (host != RamblerCompat.findLightBarHost(header)) {
+                canaryStale = true;
+            } else if (host != null && confirm != null && cfg.ramblerMode != ColorOs17Prefs.BAR_WALLPAPER
+                    && confirmTintLost(confirm, state.voiceStyles)) {
                 canaryStale = true;
             }
         }
@@ -955,7 +934,8 @@ public final class ColorOs17KeyboardRuntime {
                             ? Color.WHITE : HctColorUtil.contrastForeground(accent);
                     tintConfirm(ramblerConfirmSlot, accent, foreground, state);
                 }
-                state.voiceStyles.fade(host, palette.panelFill, density);
+                state.voiceStyles.fade(host, palette.panelFill, density,
+                        ramblerConfirmSlot, RamblerCompat.findCloseSlot(headerArea));
             }
         }
         applyBodySidePadding(state, cfg.sidePaddingDp, density);
@@ -1169,22 +1149,50 @@ public final class ColorOs17KeyboardRuntime {
     }
 
     private static void tintConfirm(View view, int fill, int ink, SessionState state) {
-        if (view instanceof ImageView image && view.getTag() instanceof String tag) {
-            if (tag.startsWith(".background-icon.for-sticky-mic")
-                    || tag.startsWith(".voice-active-mic-circle")) {
-                state.voiceStyles.tint(image, fill);
-            } else if (tag.startsWith(".icon.for-header-icon.for-mic")) {
-                state.voiceStyles.tint(image, ink);
-            }
-        } else if (view instanceof ViewGroup group) {
+        String tag = view.getTag() instanceof String value ? value : "";
+        // The disc is an ImageView, a plain container or a self-painted pulse, depending on the voice layout.
+        if (tag.startsWith(".voice-active-mic-circle")) {
+            state.voiceStyles.pulse(view, fill);
+        } else if (tag.startsWith(".background-icon")) {
+            if (view instanceof ImageView image) state.voiceStyles.tint(image, fill);
+            else if (view.getBackground() != null) state.voiceStyles.disc(view, fill);
+        } else if (view instanceof ImageView image && tag.startsWith(".icon.for-header-icon.for-mic")) {
+            state.voiceStyles.tint(image, ink);
+        }
+        if (view instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) tintConfirm(group.getChildAt(i), fill, ink, state);
         }
+    }
+
+    /** Gboard inflates the disc after the bar appears and themes it again, both without a layout pass. */
+    private static boolean confirmTintLost(View view, VoiceStyles styles) {
+        String tag = view.getTag() instanceof String value ? value : "";
+        if (tag.startsWith(".voice-active-mic-circle")) {
+            if (!styles.pulseSeen.containsKey(view)) return true;
+        } else if (tag.startsWith(".background-icon")) {
+            if (view instanceof ImageView image) {
+                if (image.getImageTintList() != styles.installed.get(image)) return true;
+            } else if (view.getBackground() != null
+                    && VoiceStyles.discTarget(view).getColorFilter() != styles.installedDiscs.get(view)) return true;
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (confirmTintLost(group.getChildAt(i), styles)) return true;
+            }
+        }
+        return false;
     }
 
     private static final class VoiceStyles {
         final Map<ImageView, ColorStateList> original = new IdentityHashMap<>();
         final Map<ImageView, ColorStateList> installed = new IdentityHashMap<>();
+        final Map<View, android.graphics.ColorFilter> discs = new IdentityHashMap<>();
+        final Map<View, android.graphics.ColorFilter> installedDiscs = new IdentityHashMap<>();
+        final Map<View, int[]> pulses = new IdentityHashMap<>();
+        final Map<View, Boolean> pulseSeen = new IdentityHashMap<>();
+        final Map<View, android.graphics.Paint> pulsePaints = new IdentityHashMap<>();
         GradientDrawable fade;
+        Drawable overlay;
         View owner;
         int fadeColor;
 
@@ -1195,7 +1203,43 @@ public final class ColorOs17KeyboardRuntime {
             image.setImageTintList(tint);
         }
 
-        void fade(View host, int color, float density) {
+        /** Gboard wraps the disc and colors the inner drawable with a filter, which overrides any tint. */
+        static Drawable discTarget(View view) {
+            Drawable background = view.getBackground();
+            return background instanceof DrawableWrapper wrapper && wrapper.getDrawable() != null
+                    ? wrapper.getDrawable() : background;
+        }
+
+        void disc(View view, int color) {
+            Drawable target = discTarget(view);
+            if (target == null) return;
+            discs.put(view, target.getColorFilter());
+            android.graphics.ColorFilter filter =
+                    new android.graphics.PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+            installedDiscs.put(view, filter);
+            target.setColorFilter(filter);
+            view.invalidate();
+        }
+
+        /** Gboard's pulse keeps its color in a private Paint and only offers a setter. */
+        void pulse(View view, int color) {
+            pulseSeen.put(view, true);
+            for (java.lang.reflect.Field field : view.getClass().getDeclaredFields()) {
+                if (field.getType() != android.graphics.Paint.class) continue;
+                try {
+                    field.setAccessible(true);
+                    if (field.get(view) instanceof android.graphics.Paint paint) {
+                        pulses.put(view, new int[]{paint.getColor(), color});
+                        pulsePaints.put(view, paint);
+                        view.setBackgroundColor(color);
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
+                return;
+            }
+        }
+
+        void fade(View host, int color, float density, View... buttons) {
             if (fade == null || color != fadeColor) {
                 fadeColor = color;
                 fade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1204,11 +1248,14 @@ public final class ColorOs17KeyboardRuntime {
             int h = host.getHeight();
             fade.setBounds(0, Math.max(0, h - Math.round(14 * density)), host.getWidth(), h);
             owner = host;
-            host.getOverlay().add(fade);
+            overlay = new FadeAroundButtons(fade, host, buttons, 21 * density);
+            overlay.setBounds(0, 0, host.getWidth(), h);
+            host.getOverlay().add(overlay);
         }
 
         void restore() {
-            if (owner != null) owner.getOverlay().remove(fade);
+            if (owner != null) owner.getOverlay().remove(overlay);
+            overlay = null;
             owner = null;
             for (Map.Entry<ImageView, ColorStateList> entry : original.entrySet()) {
                 ImageView image = entry.getKey();
@@ -1216,6 +1263,62 @@ public final class ColorOs17KeyboardRuntime {
             }
             original.clear();
             installed.clear();
+            for (Map.Entry<View, android.graphics.ColorFilter> entry : discs.entrySet()) {
+                View view = entry.getKey();
+                Drawable target = discTarget(view);
+                if (target != null && target.getColorFilter() == installedDiscs.get(view)) {
+                    target.setColorFilter(entry.getValue());
+                    view.invalidate();
+                }
+            }
+            discs.clear();
+            installedDiscs.clear();
+            for (Map.Entry<View, int[]> entry : pulses.entrySet()) {
+                View view = entry.getKey();
+                if (pulsePaints.get(view).getColor() == entry.getValue()[1]) {
+                    view.setBackgroundColor(entry.getValue()[0]);
+                }
+            }
+            pulses.clear();
+            pulseSeen.clear();
+            pulsePaints.clear();
+        }
+    }
+
+    /** An overlay draws above the bar's buttons, so leave their discs out of the fade. */
+    private static final class FadeAroundButtons extends Drawable {
+        private final Drawable fade;
+        private final android.graphics.Path discs = new android.graphics.Path();
+
+        FadeAroundButtons(Drawable fade, View host, View[] buttons, float maxRadius) {
+            this.fade = fade;
+            int[] origin = new int[2];
+            int[] at = new int[2];
+            host.getLocationInWindow(origin);
+            for (View button : buttons) {
+                if (button == null) continue;
+                button.getLocationInWindow(at);
+                discs.addCircle(at[0] - origin[0] + button.getWidth() / 2f, at[1] - origin[1] + button.getHeight() / 2f,
+                        Math.min(maxRadius, Math.min(button.getWidth(), button.getHeight()) / 2f),
+                        android.graphics.Path.Direction.CW);
+            }
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            int saved = canvas.save();
+            if (Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(discs);
+            fade.draw(canvas);
+            canvas.restoreToCount(saved);
+        }
+
+        @Override public void setAlpha(int alpha) {
+        }
+
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {
+        }
+
+        @Override public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
         }
     }
 
@@ -1321,11 +1424,13 @@ public final class ColorOs17KeyboardRuntime {
         }
         Rect orig = state.originalPaddings.get(header);
         if (orig == null) return;
-        int padTop = Math.max(orig.top, Math.round(3f * density));
-        int padBot = Math.max(orig.bottom, Math.round(5f * density));
+        // The root adds its own space above, so weight this row to end up centered.
+        int padTop = Math.max(orig.top, Math.round(4.5f * density));
+        int padBot = Math.max(orig.bottom, Math.round(3.5f * density));
         int desiredSide = Math.round(Math.max(0, sidePaddingDp) * density);
-        int padH = Math.max(orig.left, desiredSide);
-        int padR = Math.max(orig.right, desiredSide);
+        // Discs sit slightly inside their slots. Pull the ends out so they line up with the key edges.
+        int padH = Math.max(0, Math.max(orig.left, desiredSide) - Math.round(0.4f * density));
+        int padR = Math.max(0, Math.max(orig.right, desiredSide) - Math.round(0.75f * density));
         View host = state.lightBarHost != null ? state.lightBarHost.get() : null;
         if (host != null && host != header) {
             // Rambler's bar is the host's background. Backgrounds paint under their own padding, so
@@ -1376,29 +1481,22 @@ public final class ColorOs17KeyboardRuntime {
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
 
-        if (!rightAlign) {
-            if (state.observedBar == bar) {
-                removeBarLayoutListener(state);
-                bar.requestLayout();
-            }
-            return;
-        }
-
-        if (state.observedBar != bar || state.barLayoutListener == null) {
+        if (state.observedBar != bar || state.barLayoutListener == null || state.barRightAligned != rightAlign) {
+            state.barRightAligned = rightAlign;
             removeBarLayoutListener(state);
             View.OnLayoutChangeListener listener = (v, l, t, r, b, ol, ot, or, ob) -> {
                 if (v instanceof ViewGroup vg) {
-                    applyRightAlignedToolbarLayout(vg, density);
+                    layoutToolbar(vg, rightAlign, density);
                 }
             };
             bar.addOnLayoutChangeListener(listener);
             state.observedBar = bar;
             state.barLayoutListener = listener;
         }
-        applyRightAlignedToolbarLayout(bar, density);
+        layoutToolbar(bar, rightAlign, density);
     }
 
-    private static void applyRightAlignedToolbarLayout(ViewGroup bar, float density) {
+    private static void layoutToolbar(ViewGroup bar, boolean rightAlign, float density) {
         int barW = bar.getWidth();
         int barH = bar.getHeight();
         if (barW <= 0 || barH <= 0) return;
@@ -1431,12 +1529,16 @@ public final class ColorOs17KeyboardRuntime {
             slotW = Math.max(Math.round(48f * density), availW / count);
         }
         if (slotW * count > availW) return;
-        int rightEdge = barW - bar.getPaddingRight() - Math.round(4.0f * density);
+        int rightEdge = barW - bar.getPaddingRight() - Math.round(3f * density);
         int startX = Math.max(bar.getPaddingLeft(), rightEdge - count * slotW);
+        // Spread evenly between the tools button and the mic, whose centers sit half a button outside the bar.
+        float edge = 21f * density;
+        float pitch = (barW + 2 * edge) / (count + 1);
+        boolean spread = !rightAlign && pitch >= slotW;
 
         for (int i = 0; i < count; i++) {
             View child = items.get(i);
-            int targetL = startX + i * slotW;
+            int targetL = spread ? Math.round((i + 1) * pitch - edge - slotW / 2f) : startX + i * slotW;
             int targetR = targetL + slotW;
             int targetT = child.getTop();
             int targetB = child.getBottom();
@@ -1884,7 +1986,7 @@ public final class ColorOs17KeyboardRuntime {
         }
         img.clearColorFilter();
         img.setImageTintList(null);
-        img.setImageDrawable(CouiVectorIcons.create(iconType, density, fgColor, sizeDp));
+        img.setImageDrawable(CouiVectorIcons.create(iconType, density, fgColor, sizeDp * 1.22f));
         return true;
     }
 
@@ -2049,10 +2151,13 @@ public final class ColorOs17KeyboardRuntime {
                 boolean atSign = "@".contentEquals(tv.getText());
                 if (punctuation || atSign) {
                     state.labelOffsets.putIfAbsent(tv, tv.getTranslationY());
-                    tv.setTranslationY(state.labelOffsets.get(tv) - tv.getTextSize() * (atSign ? 0.04f : ".".contentEquals(tv.getText()) ? 0.34f : 0.28f));
+                    // Comma and period share one lift so they keep a common baseline.
+                    tv.setTranslationY(state.labelOffsets.get(tv) - tv.getTextSize() * (atSign ? 0.04f : 0.38f));
+                    tv.setScaleX(atSign ? 1f : 1.3f);
+                    tv.setScaleY(atSign ? 1f : 1.3f);
                 } else {
                     Float offset = state.labelOffsets.remove(tv);
-                    if (offset != null) tv.setTranslationY(offset);
+                    if (offset != null) restoreLabel(tv, offset);
                 }
             }
             if (forceTextColors) {
@@ -2102,6 +2207,12 @@ public final class ColorOs17KeyboardRuntime {
         if (tv.getTypeface() != tf) {
             tv.setTypeface(tf);
         }
+    }
+
+    private static void restoreLabel(TextView label, float offset) {
+        label.setTranslationY(offset);
+        label.setScaleX(1f);
+        label.setScaleY(1f);
     }
 
     private static void applyKeyFontScale(TextView tv, int scalePct, SessionState state) {
@@ -2242,7 +2353,7 @@ public final class ColorOs17KeyboardRuntime {
             String desc = resolveKeyContentDescription(img);
             if (desc.contains("clipboard")) iconType = CouiVectorIcons.ICON_CLIPBOARD;
             else if (desc.contains("sticker")) iconType = CouiVectorIcons.ICON_STICKER;
-            else if (desc.equals("gif") || desc.equals("gifs")) iconType = CouiVectorIcons.ICON_GIF;
+            else if (desc.contains("gif")) iconType = CouiVectorIcons.ICON_GIF;
         } else if (tag.contains(".icon.for-header-icon.for-mic")) {
             String desc = resolveKeyContentDescription(img);
             int[] loc = new int[2];
@@ -2316,7 +2427,17 @@ public final class ColorOs17KeyboardRuntime {
             }
         }
 
-        if (iconType == 0) return false;
+        if (iconType == 0) {
+            if (tag.startsWith(".icon.for-access-point-icon") && !(img.getDrawable() == null)) {
+                // A tool without a matching icon keeps Gboard's glyph, in the same ink as its neighbors.
+                ColorStateList tint = img.getImageTintList();
+                if (tint == null || tint.getDefaultColor() != iconColor) {
+                    if (!state.originalImageTints.containsKey(img)) state.originalImageTints.put(img, tint);
+                    img.setImageTintList(ColorStateList.valueOf(iconColor));
+                }
+            }
+            return false;
+        }
 
         Drawable cur = img.getDrawable();
         if (cur instanceof CouiVectorIcons.CouiIconDrawable existing && existing.getIconType() == iconType) {
@@ -2332,7 +2453,11 @@ public final class ColorOs17KeyboardRuntime {
         if (!state.originalImageTints.containsKey(img)) {
             state.originalImageTints.put(img, img.getImageTintList());
         }
-        CouiVectorIcons.CouiIconDrawable replacement = CouiVectorIcons.create(iconType, density, iconColor, sizeDp);
+        // Shift and Delete sit on wide keys and need more presence than the toolbar icons.
+        float drawnDp = iconType == CouiVectorIcons.ICON_SHIFT || iconType == CouiVectorIcons.ICON_SHIFT_ON
+                || iconType == CouiVectorIcons.ICON_SHIFT_LOCKED || iconType == CouiVectorIcons.ICON_BACKSPACE
+                ? sizeDp * 1.28f : sizeDp;
+        CouiVectorIcons.CouiIconDrawable replacement = CouiVectorIcons.create(iconType, density, iconColor, drawnDp);
         img.clearColorFilter();
         img.setImageTintList(null);
         img.setImageDrawable(replacement);
@@ -2387,12 +2512,34 @@ public final class ColorOs17KeyboardRuntime {
         return false;
     }
 
+    /** Icons are recognized by Gboard's spoken labels, which follow the phone's language. */
+    private static final String[][] LABEL_KEYWORDS = {
+            {" clipboard", "zwischenablage", "presse-papiers"},
+            {" sticker", "autocollant"},
+            {" delete", "löschen", "rücktaste", "supprimer", "effacer", "retour arrière"},
+            {" search", "suche", "recherch"},
+            {" done", "fertig", "terminé"},
+            {" next", "weiter", "nächste", "suivant"},
+            {" enter", "eingabetaste", "entrée", "neue zeile", "nouvelle ligne"},
+            {" close", "schließen", "abbrechen", "fermer", "annuler"},
+            {" caps", "feststell", "verr. maj", "verrouillage des majuscules"},
+    };
+
+    private static String withEnglishKeyword(String label) {
+        for (String[] entry : LABEL_KEYWORDS) {
+            for (int i = 1; i < entry.length; i++) {
+                if (label.contains(entry[i])) return label + entry[0];
+            }
+        }
+        return label;
+    }
+
     private static String resolveKeyContentDescription(View view) {
         View cur = view;
         for (int depth = 0; depth < 3 && cur != null; depth++) {
             CharSequence cd = cur.getContentDescription();
             if (cd != null && cd.length() > 0) {
-                return cd.toString().toLowerCase(Locale.US);
+                return withEnglishKeyword(cd.toString().toLowerCase(Locale.ROOT));
             }
             if (cur.getParent() instanceof View parent) {
                 cur = parent;
@@ -2636,7 +2783,7 @@ public final class ColorOs17KeyboardRuntime {
         DampedSpringEngine.get().resetAll();
         removeBarLayoutListener(state);
         state.blurController.clearAll();
-        state.labelOffsets.forEach(TextView::setTranslationY);
+        state.labelOffsets.forEach(ColorOs17KeyboardRuntime::restoreLabel);
         state.labelOffsets.clear();
 
         for (Map.Entry<View, Rect> e : state.originalPaddings.entrySet()) {
@@ -2812,6 +2959,7 @@ public final class ColorOs17KeyboardRuntime {
         boolean structureDirty = true;
         final int[] location = new int[2];
         final VoiceStyles voiceStyles = new VoiceStyles();
+        boolean barRightAligned;
         boolean ramblerActive;
         boolean awaitingBarLayout;
         WeakReference<View> lightBarHost;

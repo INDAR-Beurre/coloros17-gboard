@@ -1,5 +1,6 @@
 package dev.coloros17.gboard.extension.blur;
 
+import android.view.WindowInsetsController;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -59,7 +60,6 @@ public final class ColorOs17BlurController {
     private float appliedTopRadius = -1f;
     private float appliedBottomRadius = -1f;
     private int appliedPanelFill = 0;
-    private boolean appliedJoined;
     private Window ownedWindow;
     private int savedNavColor, appliedNavColor;
     private boolean savedContrast;
@@ -149,7 +149,11 @@ public final class ColorOs17BlurController {
             }
         }
 
-        boolean wantBlur = cfg.effectiveBlur(keyboardRoot.getContext())
+        // Resized apps leave their bare window color behind a docked panel, so translucency only muddies the
+        // tray. Stay solid unless the user picks an opacity.
+        boolean opaque = isDocked && cfg.panelOpacity < 0;
+        int panelFill = opaque ? palette.panelFill | 0xff000000 : palette.panelFill;
+        boolean wantBlur = !opaque && cfg.effectiveBlur(keyboardRoot.getContext())
                 && isCrossWindowBlurSupported(keyboardRoot.getContext())
                 && BLUR_FAILURES.get() < MAX_BLUR_FAILURES;
 
@@ -169,7 +173,7 @@ public final class ColorOs17BlurController {
             if (join && window != null) joinNavigation(window, navigation);
             else restoreNavigation();
             applyRootGlassBackground(keyboardRoot, wantBlur ? cfg.blurRadiusPx : 0,
-                    topRadius, bottomRadius, palette.panelFill, join && cfg.panelOpacity < 0);
+                    topRadius, bottomRadius, panelFill);
         } else {
             // Defer blur & nav strip to external Frosted Glass, clean up ours if previously installed.
             restoreRootBackgroundIfOwned();
@@ -186,7 +190,7 @@ public final class ColorOs17BlurController {
             int blurRadiusPx,
             float topRadius,
             float bottomRadius,
-            int panelFill, boolean join) {
+            int panelFill) {
         Object token = root.getWindowToken();
         boolean rootChanged = (blurRoot != root)
                 || (token != null && blurWindowToken != null && token != blurWindowToken)
@@ -206,18 +210,10 @@ public final class ColorOs17BlurController {
             panelTintDrawable = new GradientDrawable();
             panelTintDrawable.setShape(GradientDrawable.RECTANGLE);
         }
-        if (appliedPanelFill != panelFill || appliedJoined != join
+        if (appliedPanelFill != panelFill
                 || Math.abs(appliedTopRadius - topRadius) >= 0.25f
                 || Math.abs(appliedBottomRadius - bottomRadius) >= 0.25f) {
-            appliedJoined = join;
-            if (join && Build.VERSION.SDK_INT >= 29) {
-                int edge = panelFill | 0xff000000;
-                panelTintDrawable.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
-                panelTintDrawable.setColors(new int[]{edge, panelFill, panelFill, edge},
-                        new float[]{0f, 0.15f, 0.86f, 1f});
-            } else {
-                panelTintDrawable.setColor(panelFill);
-            }
+            panelTintDrawable.setColor(panelFill);
             panelTintDrawable.setCornerRadii(new float[]{
                     topRadius, topRadius,
                     topRadius, topRadius,
@@ -312,7 +308,7 @@ public final class ColorOs17BlurController {
             ColorOs17Prefs.Config cfg,
             ColorOs17Palette palette,
             float density) {
-        boolean showTopGlow = cfg.contourEnabled && cfg.panelTopGlowEnabled
+        boolean showTopGlow = cfg.contourEnabled && cfg.panelTopGlowEnabled && topRadius > 0
                 && (palette.panelContourLineAlpha > 0.005f || palette.panelInnerGlowAlpha > 0.005f);
 
         if (!showTopGlow) {
@@ -437,6 +433,14 @@ public final class ColorOs17BlurController {
         if (window.getNavigationBarColor() != color) window.setNavigationBarColor(color);
         if (Build.VERSION.SDK_INT >= 29 && window.isNavigationBarContrastEnforced()) {
             window.setNavigationBarContrastEnforced(false);
+        }
+        // The strip follows our theme, which can differ from the one Gboard styled its buttons for.
+        if (Build.VERSION.SDK_INT >= 30 && window.getInsetsController() != null) {
+            int flag = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            boolean light = Color.luminance(color) > 0.4f;
+            if (((window.getInsetsController().getSystemBarsAppearance() & flag) != 0) != light) {
+                window.getInsetsController().setSystemBarsAppearance(light ? flag : 0, flag);
+            }
         }
     }
 
