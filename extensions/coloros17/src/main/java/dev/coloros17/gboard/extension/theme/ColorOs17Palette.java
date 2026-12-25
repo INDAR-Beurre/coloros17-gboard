@@ -124,22 +124,23 @@ public final class ColorOs17Palette {
         int enterAccent = resolveEnterAccent(context, cfg, dark);
         boolean enterMatchesKeys = cfg.enterAccentMode == ColorOs17Prefs.ACCENT_MATCH_KEYS;
         int enterFg = enterMatchesKeys
-                ? (dark ? 0xF2FFFFFF : 0xE6000000)
+                ? (dark ? 0xFFF5F6FA : 0xFF20232B)
+                : cfg.enterAccentMode == ColorOs17Prefs.ACCENT_COUI_BLUE ? Color.WHITE
                 : HctColorUtil.contrastForeground(enterAccent);
 
         if (dark) {
             // Smoked dark obsidian panel and translucent keys so the top/bottom contour bevel reads cleanly.
             int panelAlpha = solid ? 255
-                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 168);
+                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 220);
             int letterAlpha = solid ? 255
-                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 36);
-            int modAlpha = solid ? 255 : Math.max(20, Math.round(letterAlpha * 0.84f));
+                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 42);
+            int modAlpha = solid ? 255 : Math.min(255, Math.max(20, Math.round(letterAlpha * 1.36f)));
             int spaceAlpha = solid ? 255 : Math.max(26, Math.round(letterAlpha * 0.96f));
             int pillAlpha = solid ? 255 : Math.max(22, Math.round(letterAlpha * 0.88f));
 
-            int panelFill = Color.argb(panelAlpha, 0x0F, 0x0F, 0x12);
+            int panelFill = Color.argb(panelAlpha, 0x18, 0x19, 0x1E);
             int letterFill = solid ? 0xFF28282C : Color.argb(letterAlpha, 0xF5, 0xF6, 0xFA);
-            int modFill = solid ? 0xFF222226 : Color.argb(modAlpha, 0xF0, 0xF2, 0xF8);
+            int modFill = solid ? 0xFF41444E : Color.argb(modAlpha, 0xF0, 0xF2, 0xF8);
             int modActiveFill = solid ? 0xFF34343A : Color.argb(Math.min(68, letterAlpha + 14), 0xF5, 0xF6, 0xFA);
             int spaceFill = solid ? 0xFF27272B : Color.argb(spaceAlpha, 0xF5, 0xF6, 0xFA);
             int pillFill = solid ? 0xFF232327 : Color.argb(pillAlpha, 0xF5, 0xF6, 0xFA);
@@ -159,7 +160,7 @@ public final class ColorOs17Palette {
                     popupFill,
                     enterAccent,
                     enterFg,
-                    0xF2FFFFFF,
+                    0xFFF5F6FA,
                     0x9EFFFFFF,
                     (solid ? 0.12f : 0.22f) * contourScale,
                     (solid ? 0.02f : 0.032f) * contourScale,
@@ -174,16 +175,16 @@ public final class ColorOs17Palette {
         } else {
             // Light frosted glass tokens.
             int panelAlpha = solid ? 255
-                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 198);
+                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 232);
             int letterAlpha = solid ? 255
-                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 228);
+                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 249);
             int modAlpha = solid ? 255 : Math.max(120, Math.round(letterAlpha * 0.82f));
             int spaceAlpha = solid ? 255 : Math.min(244, letterAlpha + 6);
             int pillAlpha = solid ? 255 : Math.max(180, Math.round(letterAlpha * 0.94f));
 
-            int panelFill = Color.argb(panelAlpha, 0xEC, 0xEE, 0xF2);
+            int panelFill = Color.argb(panelAlpha, 0xE2, 0xE5, 0xEB);
             int letterFill = Color.argb(letterAlpha, 0xFF, 0xFF, 0xFF);
-            int modFill = solid ? 0xFFDFE2E8 : Color.argb(modAlpha, 0xDF, 0xE3, 0xEA);
+            int modFill = solid ? 0xFFC9CFD9 : Color.argb(modAlpha, 0xC4, 0xCB, 0xD6);
             int modActiveFill = solid ? 0xFFFFFFFF : Color.argb(245, 0xFF, 0xFF, 0xFF);
             int spaceFill = Color.argb(spaceAlpha, 0xFF, 0xFF, 0xFF);
             int pillFill = Color.argb(pillAlpha, 0xFF, 0xFF, 0xFF);
@@ -203,7 +204,7 @@ public final class ColorOs17Palette {
                     popupFill,
                     enterAccent,
                     enterFg,
-                    0xE6000000,
+                    0xFF20232B,
                     0x8A000000,
                     (solid ? 0.25f : 0.62f) * contourScale,
                     (solid ? 0.04f : 0.14f) * contourScale,

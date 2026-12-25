@@ -250,32 +250,15 @@ public final class CouiVectorIcons {
             fillPaint.setPathEffect(null);
         }
 
-        /**
-         * Top-left toolbox briefcase icon.
-         */
         private void drawToolbox(Canvas canvas, float s) {
             strokePaint.setPathEffect(null);
             strokePaint.setStrokeWidth(1.8f * s);
-
-            // Outer rounded briefcase body
-            rectF.set(3.8f * s, 7.6f * s, 20.2f * s, 19.2f * s);
-            canvas.drawRoundRect(rectF, 2.35f * s, 2.35f * s, strokePaint);
-
-            // Top centered rounded handle arch
-            path.reset();
-            path.moveTo(8.8f * s, 7.6f * s);
-            path.lineTo(8.8f * s, 5.7f * s);
-            path.quadTo(8.8f * s, 4.4f * s, 10.1f * s, 4.4f * s);
-            path.lineTo(13.9f * s, 4.4f * s);
-            path.quadTo(15.2f * s, 4.4f * s, 15.2f * s, 5.7f * s);
-            path.lineTo(15.2f * s, 7.6f * s);
-            canvas.drawPath(path, strokePaint);
-
-            // Clean middle lid seam across the briefcase
-            canvas.drawLine(4.0f * s, 12.6f * s, 20.0f * s, 12.6f * s, strokePaint);
-
-            // Centered vertical clasp tick dropping from seam
-            canvas.drawLine(12.0f * s, 12.6f * s, 12.0f * s, 15.2f * s, strokePaint);
+            for (int i = 0; i < 4; i++) {
+                float x = (3.5f + 10f * (i % 2)) * s;
+                float y = (3.5f + 10f * (i / 2)) * s;
+                rectF.set(x, y, x + 7f * s, y + 7f * s);
+                canvas.drawRoundRect(rectF, 2f * s, 2f * s, strokePaint);
+            }
         }
 
         /**

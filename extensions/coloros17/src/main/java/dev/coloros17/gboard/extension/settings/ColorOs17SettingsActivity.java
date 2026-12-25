@@ -304,7 +304,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSwitchRow(enterCard, "Accent the action key",
                 "Use color for Enter and Search.",
                 colorfulEnter, v -> saveInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE,
-                        v ? ColorOs17Prefs.ACCENT_MONET : ColorOs17Prefs.ACCENT_MATCH_KEYS, true));
+                        v ? ColorOs17Prefs.ACCENT_COUI_BLUE : ColorOs17Prefs.ACCENT_MATCH_KEYS, true));
         addDivider(enterCard);
         addSegmentRow(enterCard, "Accent source",
                 new String[]{"Monet", "Normal", "Blue", "Rose", "Custom"},

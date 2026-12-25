@@ -455,7 +455,12 @@ public final class ColorOs17KeyboardRuntime {
             return;
         }
 
-        ColorOs17Palette palette = ColorOs17Palette.resolve(context, cfg);
+        ColorOs17Palette palette = state.palette;
+        if (palette == null || state.structureDirty || palette.configVersion != cfg.version
+                || palette.dark != ColorOs17Palette.resolveDarkMode(context, cfg)) {
+            palette = ColorOs17Palette.resolve(context, cfg);
+            state.palette = palette;
+        }
 
         // Fast steady-state check: skip work on idle typing frames.
         View cachedRoot = state.keyboardRoot != null ? state.keyboardRoot.get() : null;
@@ -463,8 +468,8 @@ public final class ColorOs17KeyboardRuntime {
         boolean canaryStale = false;
         if (forceTextColors) {
             TextView canary = state.tintCanary != null ? state.tintCanary.get() : null;
-            if (canary == null || !canary.isAttachedToWindow()
-                    || canary.getCurrentTextColor() != palette.primaryText) {
+            if (canary != null && canary.isAttachedToWindow()
+                    && canary.getCurrentTextColor() != palette.primaryText) {
                 canaryStale = true;
             }
             if (!canaryStale) {
@@ -2133,7 +2138,6 @@ public final class ColorOs17KeyboardRuntime {
         } else if (!oppoIconsEnabled) {
             return false;
         } else if (tag.contains(".icon.for-access-point-icon.entry")) {
-            // Top-left toolbox briefcase icon
             iconType = CouiVectorIcons.ICON_TOOLBOX;
             state.entryIconCanary = new WeakReference<>(img);
         } else if (tag.contains(".icon.for-header-icon.for-mic")) {
@@ -2667,6 +2671,7 @@ public final class ColorOs17KeyboardRuntime {
     }
 
     private static final class SessionState {
+        ColorOs17Palette palette;
         final ColorOs17BlurController blurController = new ColorOs17BlurController();
         final List<TaggedTarget> targets = new ArrayList<>(64);
         final List<WeakReference<View>> wrapperClearTargets = new ArrayList<>(8);

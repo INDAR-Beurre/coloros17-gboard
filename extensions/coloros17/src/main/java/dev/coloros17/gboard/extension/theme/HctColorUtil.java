@@ -11,8 +11,8 @@ import android.os.Build;
  * seeds pop vividly like ColorOS 17 accent controls and XiaoBu's Enter button.
  */
 public final class HctColorUtil {
-    public static final int COUI_BLUE_DARK = 0xFF1A8CFF;
-    public static final int COUI_BLUE_LIGHT = 0xFF007AFF;
+    public static final int COUI_BLUE_DARK = 0xFF416BCC;
+    public static final int COUI_BLUE_LIGHT = 0xFF365FC0;
     public static final int ROSE_PINK = 0xFFFF2E93;
     public static final int EMERALD = 0xFF00B87C;
     public static final int AMBER = 0xFFFF8A00;
@@ -119,7 +119,7 @@ public final class HctColorUtil {
                 hi = mid;
             }
         }
-        return best != 0 ? best : 0xFF1A8CFF;
+        return best != 0 ? best : 0xFF416BCC;
     }
 
     private static double[] rgbToLab(int r, int g, int b) {
