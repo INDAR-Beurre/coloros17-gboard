@@ -2,6 +2,8 @@ package dev.jason.gboardpatches.extension.clipboard;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.util.Log;
 
 import java.util.ArrayList;
@@ -17,6 +19,7 @@ import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
 
 public final class GboardClipboardSettingsFeature
         implements GboardPatchesSettingsContract.Feature {
+    private static final String SCREENSHOTS = "enable_screenshot_in_clipboard";
     private static final String TAG = "GboardClipboard";
     private static final String EMPTY_PREVIEW_MESSAGE = "";
     private static final String FALLBACK_HEADER_BADGE = "Gboard";
@@ -182,6 +185,7 @@ public final class GboardClipboardSettingsFeature
                 retentionSection.appendRows(retentionRows, host, preferences, clipboardEnabled);
 
                 sections.add(new GboardPatchesSettingsContract.Section(sectionGeneral, generalRows));
+                sections.add(imageSettings(host));
                 sections.add(new GboardPatchesSettingsContract.Section(sectionMetadata, metadataRows));
                 sections.add(new GboardPatchesSettingsContract.Section(sectionLayout, layoutRows));
                 if (hasClipboardContentLimit) {
@@ -226,6 +230,37 @@ public final class GboardClipboardSettingsFeature
             Log.w(TAG, "Failed to render clipboard settings screen", throwable);
             return buildErrorScreen();
         }
+    }
+
+    private static GboardPatchesSettingsContract.Section imageSettings(
+            GboardPatchesSettingsContract.FeatureHost host) {
+        Context context = host.getContext();
+        Context storage = context;
+        if (Build.VERSION.SDK_INT >= 24 && !context.isDeviceProtectedStorage()) {
+            storage = context.createDeviceProtectedStorageContext();
+        }
+        SharedPreferences stock = storage.getSharedPreferences(
+                context.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+        String permission = Build.VERSION.SDK_INT >= 33
+                ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
+        boolean allowed = Build.VERSION.SDK_INT < 23
+                || context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        boolean checked = allowed && stock.getBoolean(SCREENSHOTS, false);
+        GboardPatchesSettingsContract.ToggleRow screenshots = new GboardPatchesSettingsContract.ToggleRow(
+                "Save recent screenshots", "Add new screenshots to Gboard’s clipboard. Requires access to all photos.",
+                true, checked, enabled -> {
+                    if (!enabled || allowed) {
+                        stock.edit().putBoolean(SCREENSHOTS, enabled).apply();
+                    } else {
+                        GboardPatchesSettingsContract.requestRuntimePermission(host, permission, granted -> {
+                            boolean full = granted && context.checkSelfPermission(permission)
+                                    == PackageManager.PERMISSION_GRANTED;
+                            stock.edit().putBoolean(SCREENSHOTS, full).apply();
+                            GboardPatchesSettingsContract.refresh(host);
+                        });
+                    }
+                });
+        return new GboardPatchesSettingsContract.Section("Images", Collections.singletonList(screenshots));
     }
 
     private void appendSelectAllRows(List<GboardPatchesSettingsContract.Row> rows,

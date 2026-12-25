@@ -32,9 +32,16 @@ public final class GboardClipboardSettingsFeatureTest {
 
         List<GboardPatchesSettingsContract.Section> sections = screen.getSections();
         Assert.assertEquals(
-                Arrays.asList("General", "Metadata", "Layout", "Retention", "Extensions"),
+                Arrays.asList("General", "Images", "Metadata", "Layout", "Retention", "Extensions"),
                 sectionTitles(sections));
         Assert.assertEquals("ToggleRow", sections.get(0).getItems().get(0).getClass().getSimpleName());
+        GboardPatchesSettingsContract.ToggleRow screenshots =
+                (GboardPatchesSettingsContract.ToggleRow) sections.get(1).getItems().get(0);
+        Assert.assertFalse(screenshots.isChecked());
+        screenshots.getToggleAction().accept(true);
+        Assert.assertTrue(preferences.getBoolean("enable_screenshot_in_clipboard", false));
+        screenshots.getToggleAction().accept(false);
+        Assert.assertFalse(preferences.getBoolean("enable_screenshot_in_clipboard", true));
         Assert.assertEquals(4, sections.get(0).getItems().size());
         GboardPatchesSettingsContract.ToggleRow selectAll =
                 (GboardPatchesSettingsContract.ToggleRow) sections.get(0).getItems().get(3);
@@ -97,7 +104,7 @@ public final class GboardClipboardSettingsFeatureTest {
                         .getClass().getSimpleName());
         Assert.assertEquals(
                 "NavigationRow",
-                sections.get(4).getItems().get(0).getClass().getSimpleName());
+                sections.get(5).getItems().get(0).getClass().getSimpleName());
     }
 
     @Test

@@ -2,6 +2,10 @@ package dev.jason.gboardpatches.extension.clipboard;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.graphics.Outline;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
@@ -16,6 +20,12 @@ import java.util.Map;
 import java.util.Set;
 
 final class GboardClipboardUiHookAdapter {
+    private static final ViewOutlineProvider THUMBNAIL = new ViewOutlineProvider() {
+        @Override public void getOutline(View view, Outline outline) {
+            float radius = 12f * view.getResources().getDisplayMetrics().density;
+            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+        }
+    };
     private final GboardClipboardRuntimeSupport support;
     private final GboardClipboardMaxCountFeature maxCountFeature;
     private final GboardClipboardPreviewLinesFeature previewLinesFeature;
@@ -71,7 +81,23 @@ final class GboardClipboardUiHookAdapter {
             }
             support.registerContextFromReceiver(receiver);
             bindClipboardMetadataLabel(receiver, holderObject, position);
+            if (holderObject != null && support.isClipboardEnabled()
+                    && GboardClipboardRuntimeSupport.CLIPBOARD_VIEW_HOLDER_CLASS.equals(
+                            holderObject.getClass().getName())) {
+                styleThumbnail(holderObject, "v");
+                styleThumbnail(holderObject, "w");
+            }
         });
+    }
+
+    private static void styleThumbnail(Object holder, String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field field = holder.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        ImageView image = (ImageView) field.get(holder);
+        if (image == null || image.getVisibility() != View.VISIBLE) return;
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setOutlineProvider(THUMBNAIL);
+        image.setClipToOutline(true);
     }
 
     void onCountdownTick(GboardClipboardRuntimeSupport.CountdownBinding binding) {
