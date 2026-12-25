@@ -6,6 +6,7 @@ import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import dev.jason.gboardpatches.patches.gboard.shared.addInstructionsBeforeReturnOnAllPaths
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
@@ -101,6 +102,18 @@ internal val colorOs17UiPatch = patch(
             invoke-static {v$temp, v$light, v$dark}, $KEYBOARD_RUNTIME->tintRambler(Landroid/view/View;[I[I)V
             const/4 v$temp, $mode
         """.trimIndent())
+
+        val insetsType = "Landroid/inputmethodservice/InputMethodService\$Insets;"
+        val compute = mutableClassDefBy("Lpki;").methods.single {
+            it.name == "onComputeInsets" && it.parameterTypes.map { p -> p.toString() } == listOf(insetsType)
+        }
+        val exits = compute.implementation!!.instructions
+            .mapIndexedNotNull { i, op -> i.takeIf { op.opcode == Opcode.RETURN_VOID } }
+        check(exits.isNotEmpty())
+        exits.asReversed().forEach { index ->
+            compute.addInstructionsBeforeReturnOnAllPaths(index,
+                "invoke-static/range {p0 .. p1}, $KEYBOARD_RUNTIME->adjustDockedInsets(Landroid/inputmethodservice/InputMethodService;$insetsType)V")
+        }
 
         val request = mutableClassDefBy("Lgge;").methods.single {
             it.name == "e" && it.returnType == "Landroid/view/inputmethod/InlineSuggestionsRequest;"

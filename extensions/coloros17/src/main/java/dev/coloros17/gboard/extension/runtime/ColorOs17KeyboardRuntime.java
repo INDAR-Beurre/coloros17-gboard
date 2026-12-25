@@ -14,22 +14,28 @@ import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.inputmethodservice.InputMethodService;
 import android.os.Build;
+import android.text.InputType;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 import dev.coloros17.gboard.extension.blur.ColorOs17BlurController;
@@ -71,6 +77,7 @@ public final class ColorOs17KeyboardRuntime {
     private static final WeakHashMap<View, SessionState> SESSIONS = new WeakHashMap<>();
     private static final WeakHashMap<View, ViewTreeObserver.OnGlobalLayoutListener> PANEL_HOOKS = new WeakHashMap<>();
     private static WeakReference<SessionState> activeSessionRef;
+    private static final Set<String> LOGGED_FAILURES = Collections.synchronizedSet(new HashSet<>());
 
     private ColorOs17KeyboardRuntime() {
     }
@@ -110,6 +117,58 @@ public final class ColorOs17KeyboardRuntime {
             return ColorOs17Palette.resolveEnterAccent(context, cfg, dark);
         }
         return dark ? HctColorUtil.COUI_BLUE_DARK : HctColorUtil.COUI_BLUE_LIGHT;
+    }
+
+    /**
+     * Resized apps end at the keyboard's content inset, so their bare window color shows in the rounded
+     * corner cutouts. Report the inset one radius lower to let the app paint behind the arc. Native apps
+     * keep the real visible edge for panning, and the touch area never changes.
+     */
+    public static void adjustDockedInsets(InputMethodService service, InputMethodService.Insets insets) {
+        try {
+            SessionState state = activeSessionRef == null ? null : activeSessionRef.get();
+            if (state != null) {
+                View live = state.observedInputView;
+                if (live != null && live.isAttachedToWindow() && live.isShown()
+                        && live.getWindowVisibility() == View.VISIBLE
+                        && (state.hiding || state.vto != live.getViewTreeObserver())) {
+                    cancelPendingCleanup(state);
+                    resumeStyling(live, state);
+                }
+            }
+            if (state == null || state.keyboardRoot == null || !ColorOs17Prefs.isUserUnlocked(service)
+                    || service.isFullscreenMode() || service.isExtractViewShown()) return;
+            View root = state.keyboardRoot.get();
+            if (root == null || !root.isShown() || !DOCKED_ROOT_TAG.equals(root.getTag())
+                    || root.getWidth() != root.getRootView().getWidth()) return;
+            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(service);
+            if (!cfg.enabled || cfg.panelCornerDp <= 0) return;
+            int[] location = new int[2];
+            root.getLocationInWindow(location);
+            int top = location[1];
+            if (top <= 0 || Math.abs(insets.contentTopInsets - top) > 2
+                    || Math.abs(insets.visibleTopInsets - top) > 2) return;
+            if (insets.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT
+                    || insets.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_VISIBLE) {
+                insets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION;
+                insets.touchableRegion.set(0, top, root.getRootView().getWidth(), root.getRootView().getHeight());
+            }
+            int radius = Math.round(cfg.panelCornerDp * root.getResources().getDisplayMetrics().density);
+            int behindArc = top + Math.min(radius, root.getHeight() / 4);
+            insets.contentTopInsets = behindArc;
+            // Browsers size the page from the visible inset instead.
+            if (isWebField(service.getCurrentInputEditorInfo())) insets.visibleTopInsets = behindArc;
+        } catch (RuntimeException failure) {
+            logOnce("insets", failure);
+        }
+    }
+
+    private static boolean isWebField(EditorInfo info) {
+        if (info == null || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
+        int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+        return variation == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
     }
 
     public static void styleInlineSuggestions(Context context, Bundle styles) {
@@ -434,7 +493,8 @@ public final class ColorOs17KeyboardRuntime {
                     if (!state.hiding) {
                         applyIfReady(inputView, state);
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable failure) {
+                    logOnce("styling", failure);
                 }
                 // Padding set here only counts after the next layout pass. Skip this one frame, or
                 // Rambler's bar would show inset first and then jump to the edges.
@@ -2722,7 +2782,10 @@ public final class ColorOs17KeyboardRuntime {
         long delay = scale <= 0f ? 0L : Math.round(HIDE_GRACE_MS * scale);
         Runnable cleanup = () -> {
             state.hideCleanup = null;
-            if (state.hiding) {
+            if (!state.hiding) return;
+            if (inputView.isAttachedToWindow() && inputView.getWindowVisibility() == View.VISIBLE) {
+                resumeStyling(inputView, state);
+            } else {
                 detachPreDraw(state);
             }
         };
@@ -2882,7 +2945,30 @@ public final class ColorOs17KeyboardRuntime {
             }
             state.layoutListener = null;
         }
+        // Gboard swaps input views inside one window and moves shared toolbar views across, so this
+        // restore can undo the replacement's styling.
+        SessionState live = activeSessionRef == null ? null : activeSessionRef.get();
+        View liveView = live == null || live == state ? null : live.observedInputView;
+        boolean replaced = liveView != null && liveView.isAttachedToWindow();
         restoreAllVisuals(state);
+        if (replaced) {
+            live.structureDirty = true;
+            live.appliedConfigVersion = -1;
+            liveView.invalidate();
+        }
+    }
+
+    /** Restarts per-frame styling for a visible keyboard whose observers were dropped. */
+    private static void resumeStyling(View inputView, SessionState state) {
+        state.hiding = false;
+        state.structureDirty = true;
+        state.appliedConfigVersion = -1;
+        installObservers(inputView, state);
+        inputView.invalidate();
+    }
+
+    private static void logOnce(String where, Throwable failure) {
+        if (LOGGED_FAILURES.add(where + failure.getClass().getName())) Log.w("ColorOs17", where, failure);
     }
 
     private static final class TaggedTarget {

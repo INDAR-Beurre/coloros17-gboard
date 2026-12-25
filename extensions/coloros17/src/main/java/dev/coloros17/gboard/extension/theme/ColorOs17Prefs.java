@@ -80,9 +80,9 @@ public final class ColorOs17Prefs {
     public static final int DEFAULT_BLUR_RADIUS = 48;
     public static final int DEFAULT_PANEL_OPACITY_AUTO = -1;
     public static final int DEFAULT_KEY_OPACITY_AUTO = -1;
-    // ColorOS's docked panel has a rounded top edge by default. The outline clip keeps the
-    // corners transparent, so the app behind the keyboard never becomes a white block.
-    public static final int DEFAULT_PANEL_CORNER_DP = 24;
+    // The app paints behind the rounded corners, so the panel covers this much of its bottom edge.
+    // 20dp stays clear of the text in a bottom input bar.
+    public static final int DEFAULT_PANEL_CORNER_DP = 20;
     public static final int DEFAULT_KEY_CORNER_DP = 9;
     public static final int DEFAULT_CONTOUR_INTENSITY = 80;
     public static final int DEFAULT_CUSTOM_ENTER_COLOR = 0xFFFF2E93;
