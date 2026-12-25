@@ -15,7 +15,7 @@
 - **Frosted Glass & Blur** — Live background blur behind the keyboard with rounded top corners, seamless gesture bar, and dark/light/auto modes.
 - **Contour Glow** — ColorOS 17 top and bottom edge lighting on the keyboard panel, keys, and toolbar buttons.
 - **Dynamic Enter Button** — Follows your wallpaper color (Monet), or switch to preset/custom colors or normal key glass.
-- **ColorOS Icons & Font** — Uses OPPO Sans / One Sans when available, custom font size, ColorOS-style outline icons, optional gradient Writing Tools icon, and spacebar waveform.
+- **ColorOS Icons & Font** — Uses OPPO Sans / One Sans when available, custom font size, ColorOS-style outline icons, clean blank space bar, and optional gradient Writing Tools icon.
 - **Full Sub-Panel Styling** — Matches the glass look across the toolbox menu, emoji/GIF/sticker tabs, text editing, clipboard, translate, voice bar, and one-handed mode.
 - **Animations, Popups & Haptics** — Smooth key press spring animations, nearby key glow, clean monochrome key popups, and optional OPPO/OnePlus O-Haptics.
 - **Built-in Settings** — Adds a **ColorOS 17 UI** page right inside Gboard Settings to tweak everything live.
