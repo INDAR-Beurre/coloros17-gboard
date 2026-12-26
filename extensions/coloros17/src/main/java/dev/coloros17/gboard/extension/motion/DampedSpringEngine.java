@@ -182,6 +182,9 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
             if (pressed) {
                 state.spotTarget = 1.0f;
                 state.spotResponse = PRESS;
+                // The key has to answer in the same frame as its popup, so don't fade in from nothing.
+                state.spotValue = Math.max(state.spotValue, 0.7f);
+                state.spotlight(state.spotValue, state.maxDim * 0.9f);
                 state.spotExtinguishing = false;
                 state.spotActive = true;
             } else {

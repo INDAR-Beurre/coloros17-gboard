@@ -222,6 +222,30 @@ internal val colorOs17UiPatch = patch(
             )
         }
 
+        // The long-press menu's show (extra boolean) and hide animators
+        val menuAnimators = mutableClassDefBy(SILK_RECT_POPUP_VIEW_CLASS).methods.filter {
+            it.returnType == "Landroid/animation/Animator;" && it.implementation != null
+        }
+        check(menuAnimators.size == 2)
+        menuAnimators.forEach { method ->
+            val opening = if (method.parameterTypes.size == 2) 1 else 0
+            val registers = method.implementation!!.registerCount
+            val self = registers - method.parameterTypes.size - 1
+            // Both methods return a local and are done with every other one.
+            method.implementation!!.instructions
+                .mapIndexedNotNull { i, op -> i.takeIf { op.opcode == Opcode.RETURN_OBJECT } }
+                .asReversed().forEach { index ->
+                    val result = (method.implementation!!.instructions[index] as OneRegisterInstruction).registerA
+                    val flag = (0 until self).first { it != result }
+                    check(result < self)
+                    method.addInstructionsBeforeReturnOnAllPaths(index, """
+                        const/4 v$flag, $opening
+                        invoke-static {v$result, p0, v$flag}, $POPUP_RUNTIME->tuneMenu(Landroid/animation/Animator;Landroid/view/View;Z)Landroid/animation/Animator;
+                        move-result-object v$result
+                    """.trimIndent())
+                }
+        }
+
         // 4. AccessPointsPanelV2 hooks (Toolbox overflow menu: Settings, Sticker, GIF, Theme, One-handed, Text editing)
         val panelClass = mutableClassDefBy(ACCESS_POINTS_PANEL_CLASS)
         hookOrAddOverride(

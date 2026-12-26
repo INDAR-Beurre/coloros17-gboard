@@ -9,7 +9,6 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import dev.coloros17.gboard.extension.shader.GlowPaint;
 import android.graphics.Rect;
-import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 
 import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
@@ -37,8 +36,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint pressWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final GlowPaint neighborRim = new GlowPaint(0.55f);
-    private final Paint popupShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF shadowRectF = new RectF();
 
     private int fillArgb;
     private int activatedFillArgb;
@@ -267,17 +264,6 @@ public final class CouiGlassKeyDrawable extends Drawable {
         int saved = canvas.save();
         canvas.translate(left, top);
         try {
-            // Soft floating elevation haze behind ColorOS 17 glass key popups so they lift crisply off keys
-            if (role == ROLE_POPUP && w > 8 && h > 8) {
-                float padOut = 2.5f * density;
-                popupShadowPaint.setColor(dark ? 0x38000000 : 0x1E000000);
-                shadowRectF.set(-padOut * 0.4f, padOut * 0.7f, w + padOut * 0.4f, h + padOut * 1.3f);
-                canvas.drawRoundRect(shadowRectF, effRadius + padOut * 0.3f, effRadius + padOut * 0.3f, popupShadowPaint);
-                popupShadowPaint.setColor(dark ? 0x22000000 : 0x10000000);
-                shadowRectF.set(-padOut, padOut * 1.1f, w + padOut, h + padOut * 2.1f);
-                canvas.drawRoundRect(shadowRectF, effRadius + padOut * 0.6f, effRadius + padOut * 0.6f, popupShadowPaint);
-            }
-
             CouiContourShaderEngine.drawHardwareOrCached(
                     canvas, bitmapPaint, w, h, effRadius, effRadius, density, style, baseFill,
                     drawLineAlpha, drawGlowAlpha, dark, shadowColor);

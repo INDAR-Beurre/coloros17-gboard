@@ -15,8 +15,9 @@ public final class ColorOs17Palette {
     public final int letterKeyFill;
     public final int modifierKeyFill;
     public final int modifierActivatedFill;
-    /** Selected emoji category or tab. Tinted, because white and grey both vanish on the panel. */
+    /** Selected emoji category or tab. The accent, because white and grey both vanish on the panel. */
     public final int selectedFill;
+    public final int selectedText;
     public final int tabText;
     public final int spaceKeyFill;
     public final int circlePillFill;
@@ -44,6 +45,7 @@ public final class ColorOs17Palette {
             int modifierKeyFill,
             int modifierActivatedFill,
             int selectedFill,
+            int selectedText,
             int tabText,
             int spaceKeyFill,
             int circlePillFill,
@@ -69,6 +71,7 @@ public final class ColorOs17Palette {
         this.modifierKeyFill = modifierKeyFill;
         this.modifierActivatedFill = modifierActivatedFill;
         this.selectedFill = selectedFill;
+        this.selectedText = selectedText;
         this.tabText = tabText;
         this.spaceKeyFill = spaceKeyFill;
         this.circlePillFill = circlePillFill;
@@ -142,25 +145,20 @@ public final class ColorOs17Palette {
         int chip = surface(dark ? 0xD62A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
         int popup = surface(dark ? 0xFA4A5060 : 0xFCFFFFFF, solid, -1);
         float lightEdge = 0.0625f * contourScale;
-        float keyLine = dark ? (solid ? 0.070f : 0.080f) * contourScale : lightEdge;
-        float keyGlow = dark ? (solid ? 0.055f : 0.078f) * contourScale : 0f;
-        float circleLine = dark ? (solid ? 0.070f : 0.080f) * contourScale : lightEdge;
-        float circleGlow = dark ? (solid ? 0.055f : 0.078f) * contourScale : 0f;
+        float keyLine = dark ? (solid ? 0.056f : 0.064f) * contourScale : lightEdge;
+        float keyGlow = dark ? (solid ? 0.034f : 0.048f) * contourScale : 0f;
+        float circleLine = dark ? (solid ? 0.044f : 0.050f) * contourScale : lightEdge;
+        float circleGlow = dark ? (solid ? 0.024f : 0.034f) * contourScale : 0f;
         float actionLine = dark ? (solid ? 0.080f : 0.100f) * contourScale : lightEdge;
         return new ColorOs17Palette(dark, tier, panel, letters, modifier,
                 dark ? 0xFF667086 : Color.WHITE,
-                mix(dark ? 0xFF2A2E38 : 0xFFFFFFFF, enterAccent, dark ? 0.62f : 0.30f),
+                enterAccent,
+                cfg.enterAccentMode == ColorOs17Prefs.ACCENT_COUI_BLUE
+                        ? Color.WHITE : HctColorUtil.contrastForeground(enterAccent),
                 dark ? 0xFFD3D8E3 : 0xFF383D4A, letters, toolbar, chip, popup, enterAccent, enterFg,
                 primary, dark ? 0xFFA4ABBC : 0xFF505666,
                 (dark ? 0.15f : 0.75f) * contourScale, 0f,
                 keyLine, keyGlow, circleLine, circleGlow, actionLine, 0, cfg.version);
-    }
-
-    private static int mix(int base, int tint, float amount) {
-        return Color.rgb(
-                Math.round(Color.red(base) + (Color.red(tint) - Color.red(base)) * amount),
-                Math.round(Color.green(base) + (Color.green(tint) - Color.green(base)) * amount),
-                Math.round(Color.blue(base) + (Color.blue(tint) - Color.blue(base)) * amount));
     }
 
     private static int surface(int color, boolean solid, int opacity) {

@@ -1,11 +1,15 @@
 package dev.coloros17.gboard.extension.motion;
 
+import android.animation.Animator;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.TextView;
@@ -26,6 +30,8 @@ import dev.coloros17.gboard.extension.theme.CouiTypefaceLoader;
 public final class ColorOs17PopupRuntime {
     private static final Interpolator MINIMAL_POP_INTERPOLATOR = new PathInterpolator(0.20f, 0.90f, 0.30f, 1.0f);
     private static final long REVEAL_MS = 105L;
+    private static final long MENU_OPEN_MS = 110L;
+    private static final long MENU_CLOSE_MS = 50L;
     private static final WeakHashMap<View, Boolean> SHOWING = new WeakHashMap<>();
     private static final View.OnAttachStateChangeListener DETACH = new View.OnAttachStateChangeListener() {
         @Override public void onViewAttachedToWindow(View view) {}
@@ -48,6 +54,29 @@ public final class ColorOs17PopupRuntime {
         if (view == null) return;
         if (visibility != View.VISIBLE) hide(view);
         else if (view.isAttachedToWindow()) show(view);
+    }
+
+    /**
+     * Gboard grows the long-press menu from a tiny see-through thumbnail, so the keys and suggestions
+     * show through it. Keep it solid and near full size, and let it leave as fast as the dimming does.
+     */
+    public static Animator tuneMenu(Animator animator, View menu, boolean opening) {
+        try {
+            if (!(animator instanceof AnimatorSet set) || !ColorOs17Prefs.isUserUnlocked(menu.getContext())) {
+                return animator;
+            }
+            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(menu.getContext());
+            if (!cfg.enabled || cfg.popupMode == ColorOs17Prefs.POPUP_STOCK) return animator;
+            for (Animator child : set.getChildAnimations()) {
+                if (!(child instanceof ObjectAnimator property)) continue;
+                boolean alpha = "alpha".equals(property.getPropertyName());
+                if (opening) property.setFloatValues(alpha ? 1f : 0.88f, 1f);
+                else property.setFloatValues(1f, alpha ? 0f : 0.96f);
+                property.setDuration(opening ? MENU_OPEN_MS : MENU_CLOSE_MS);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return animator;
     }
 
     private static void hide(View view) {
@@ -155,8 +184,9 @@ public final class ColorOs17PopupRuntime {
             // Strip Material tint & circular outline clip so the clean monochrome rounded card renders purely
             view.setBackgroundTintList(null);
             view.setClipToOutline(false);
-            view.setOutlineProvider(null);
-            view.setElevation(0f);
+            // A real shadow: one drawn into the background is cut off square at the view's edge.
+            view.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+            view.setElevation(3f * density);
             view.setStateListAnimator(null);
 
             CouiGlassKeyDrawable glass;

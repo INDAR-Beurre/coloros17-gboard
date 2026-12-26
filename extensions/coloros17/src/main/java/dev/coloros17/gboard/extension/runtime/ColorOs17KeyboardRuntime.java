@@ -732,7 +732,19 @@ public final class ColorOs17KeyboardRuntime {
             return;
         }
 
-        if (clsName.endsWith(".EmojiPickerBodyRecyclerView")) state.emojiList = new WeakReference<>(view);
+        if (clsName.endsWith(".EmojiPickerBodyRecyclerView")) {
+            state.emojiList = new WeakReference<>(view);
+            // The list ends in the middle of a row. Fade it there instead of slicing faces in half.
+            if (state.palette != null) {
+                int fill = state.palette.panelFill;
+                android.graphics.drawable.GradientDrawable fade = new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                        new int[]{fill, fill & 0x00FFFFFF});
+                int height = Math.round(26f * view.getResources().getDisplayMetrics().density);
+                view.setForeground(new android.graphics.drawable.InsetDrawable(
+                        fade, 0, Math.max(0, view.getHeight() - height), 0, 0));
+            }
+        }
 
         int startIndex = state.targets.size();
         if (view instanceof ViewGroup group) {
@@ -1140,7 +1152,8 @@ public final class ColorOs17KeyboardRuntime {
                             || t.tag.startsWith(".background.text-editing-");
                     boolean isTextEditFn = t.tag.startsWith(".keyboard-textediting-function-btn-bg")
                             || t.tag.startsWith(".background.text-editing-selected-key");
-                    float chipRadius = (t.tag.startsWith(".translate.language."))
+                    float chipRadius = (t.tag.startsWith(".translate.language.")
+                            || t.tag.startsWith(".expression-search-box"))
                             ? 999f
                             : (isTextEdit ? keyRadiusPx : Math.max(keyRadiusPx, 16f * density));
                     int chipFill = isTextEdit
@@ -1179,7 +1192,7 @@ public final class ColorOs17KeyboardRuntime {
                             glass.setForceActivated(true);
                         }
                     }
-                    tintSelectableTabContent(pillTarget, palette.primaryText, palette.tabText, state);
+                    tintSelectableTabContent(pillTarget, palette.selectedText, palette.tabText, state);
                     break;
                 }
 
@@ -1187,9 +1200,11 @@ public final class ColorOs17KeyboardRuntime {
                     clearRedundantForeground(v, state);
                     float tabRadius = Math.max(keyRadiusPx, 14f * density);
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_CHIP,
-                            palette.modifierKeyFill, palette.selectedFill,
+                            // ABC and Delete are actions and keep a key shape. The tabs between them don't.
+                            t.tag.startsWith(".scrollable-expression-tab") ? Color.TRANSPARENT : palette.modifierKeyFill,
+                            palette.selectedFill,
                             tabRadius, keyLine * 0.95f, keyGlow * 0.90f, palette, density, state);
-                    tintSelectableTabContent(v, palette.primaryText, palette.tabText, state);
+                    tintSelectableTabContent(v, palette.selectedText, palette.tabText, state);
                     if (cfg.oppoIconsEnabled) {
                         applyOppoIconsInScope(v, iconColor, true, false, lettersUppercase, density, state);
                     }
@@ -2164,7 +2179,7 @@ public final class ColorOs17KeyboardRuntime {
         if (view instanceof TextView tv) {
             boolean isSubLabel = tag.contains(".label.secondary") || tag.contains("sub_label");
             if (isSubLabel) {
-                float targetAlpha = cfg.hideSubLabels ? 0f : 1f;
+                float targetAlpha = cfg.hideSubLabels ? 0f : 0.85f;
                 if (Math.abs(tv.getAlpha() - targetAlpha) > 0.01f) {
                     tv.setAlpha(targetAlpha);
                 }
@@ -2948,6 +2963,8 @@ public final class ColorOs17KeyboardRuntime {
         state.micIconCanary = null;
         state.entryIconCanary = null;
         state.shiftIconCanary = null;
+        View emojiList = state.emojiList != null ? state.emojiList.get() : null;
+        if (emojiList != null) emojiList.setForeground(null);
         state.emojiList = null;
         state.actionIconCanary = null;
         state.letterCaseCanary = null;

@@ -351,7 +351,7 @@ public final class ColorOs17Prefs {
                     sp.getBoolean(KEY_SEAMLESS_NAV, true),
                     sp.getBoolean(KEY_OPLUS_HAPTICS, false),
                     sp.getBoolean(KEY_RESPECT_POWER_MODE, true),
-                    sp.getBoolean(KEY_HIDE_SUB_LABELS, true),
+                    sp.getBoolean(KEY_HIDE_SUB_LABELS, false),
                     sp.getBoolean(KEY_OPPO_ICONS, true),
                     sp.getBoolean(KEY_OPPO_FONT, true),
                     sp.getBoolean(KEY_RIGHT_ALIGN_TOOLBAR, false),
