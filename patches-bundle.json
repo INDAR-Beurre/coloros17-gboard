@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T20:07:00Z",
-  "description": "Visual and animation polish on top of v1.2.0: cohesive bottom-row modifier styling for Emoji and Globe keys, refined GIF wordmark and optically centered Shift/Done icons with zero per-frame allocations, palette-matched key popups with ColorOS cubic ease-out lift and fixed first-layout pivot, flicker-free spotlight-driven press wash with live finger tracking, smoother 60/90/120Hz spring timing and neighbor-glow handoffs, and softer feathered top mist on dark rounded panel corners.",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.2.1/patches-1.2.1.mpp",
+  "created_at": "2026-12-26T01:00:00Z",
+  "description": "Rounded top corners are on by default and the app shows through them, so the white blocks are gone in apps and web pages. White Rambler sparkles in dark mode. Dark keys are lighter and easier to read, with a softer glow. Keys light up in the same frame as their popup and no longer stay lit after you let go. Popups and the long-press menu are solid from the first frame. Shift and the toolbar buttons no longer jump in size. The emoji page has clear blue selection, plain tabs and a soft edge at the bottom. Top-row number hints now show by default; you can hide them again in the ColorOS 17 settings. Note: the rounded top covers about 20dp of the app's bottom edge. Set the corner radius to 0 for a straight edge.",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.3.0/patches-1.3.0.mpp",
   "signature_download_url": "",
-  "version": "1.2.1"
+  "version": "1.3.0"
 }
