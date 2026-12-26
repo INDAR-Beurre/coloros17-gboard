@@ -189,7 +189,9 @@ public final class ColorOs17Palette {
                     cfg.version
             );
         } else {
-            // Light frosted glass tokens.
+            // ColorOS 17 light surfaces use a cool blue frost instead of stock Gboard's neutral white.
+            // Keep letter faces almost white for clean text, and put the color in the panel, modifiers,
+            // toolbar pills and selected state so the keyboard feels coherent rather than saturated.
             int panelAlpha = solid ? 255
                     : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 198);
             int letterAlpha = solid ? 255
@@ -198,18 +200,18 @@ public final class ColorOs17Palette {
             int spaceAlpha = solid ? 255 : Math.min(244, letterAlpha + 6);
             int pillAlpha = solid ? 255 : Math.max(180, Math.round(letterAlpha * 0.94f));
 
-            int panelFill = Color.argb(panelAlpha, 0xEC, 0xEE, 0xF2);
-            int letterFill = Color.argb(letterAlpha, 0xFF, 0xFF, 0xFF);
-            int modFill = solid ? 0xFFDFE2E8 : Color.argb(modAlpha, 0xDF, 0xE3, 0xEA);
+            int panelFill = solid ? 0xFFF0F5FB : Color.argb(panelAlpha, 0xDC, 0xEA, 0xF8);
+            int letterFill = solid ? 0xFFF9FCFF : Color.argb(letterAlpha, 0xF9, 0xFC, 0xFF);
+            int modFill = solid ? 0xFFD5E5F6 : Color.argb(modAlpha, 0xD7, 0xE8, 0xF9);
             int modActiveFill = solid ? 0xFFFFFFFF : Color.argb(245, 0xFF, 0xFF, 0xFF);
-            int spaceFill = Color.argb(spaceAlpha, 0xFF, 0xFF, 0xFF);
-            int pillFill = Color.argb(pillAlpha, 0xFF, 0xFF, 0xFF);
-            int chipFill = Color.argb(Math.max(150, Math.round(letterAlpha * 0.88f)), 0xFF, 0xFF, 0xFF);
-            int popupFill = solid ? 0xFFFFFFFF : 0xF5FFFFFF;
-            // The selected tab reads as a lit key, and its icon as the panel behind it.
-            int selectedFill = solid ? 0xFFFFFFFF : Color.argb(245, 0xFF, 0xFF, 0xFF);
-            int selectedText = 0xE6000000;
-            int tabText = 0x8A000000;
+            int spaceFill = Color.argb(spaceAlpha, 0xF8, 0xFB, 0xFF);
+            int pillFill = Color.argb(pillAlpha, 0xEE, 0xF6, 0xFF);
+            int chipFill = Color.argb(Math.max(150, Math.round(letterAlpha * 0.88f)), 0xEE, 0xF5, 0xFF);
+            int popupFill = solid ? 0xFFF7FBFF : 0xF7F9FCFF;
+            // A soft blue selection gives the emoji and toolbar pages the ColorOS signature.
+            int selectedFill = solid ? 0xFFE0EEFC : Color.argb(245, 0xD7, 0xEA, 0xFF);
+            int selectedText = 0xFF173C68;
+            int tabText = 0x99516D8C;
 
             return new ColorOs17Palette(
                     false,
@@ -228,14 +230,14 @@ public final class ColorOs17Palette {
                     enterAccent,
                     enterFg,
                     0xE6000000,
-                    0x8A000000,
-                    (solid ? 0.25f : 0.62f) * contourScale,
+                    0x8A405B76,
+                    (solid ? 0.25f : 0.70f) * contourScale,
+                    (solid ? 0.04f : 0.17f) * contourScale,
+                    (solid ? 0.30f : 0.70f) * contourScale,
                     (solid ? 0.04f : 0.14f) * contourScale,
-                    (solid ? 0.30f : 0.65f) * contourScale,
-                    (solid ? 0.04f : 0.12f) * contourScale,
-                    (solid ? 0.34f : 0.70f) * contourScale,
-                    (solid ? 0.04f : 0.13f) * contourScale,
-                    (solid ? 0.16f : 0.28f) * contourScale,
+                    (solid ? 0.34f : 0.74f) * contourScale,
+                    (solid ? 0.04f : 0.15f) * contourScale,
+                    (solid ? 0.16f : 0.30f) * contourScale,
                     0x14000000,
                     cfg.version
             );
