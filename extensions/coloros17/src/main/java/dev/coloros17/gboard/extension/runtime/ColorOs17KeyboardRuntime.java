@@ -987,6 +987,7 @@ public final class ColorOs17KeyboardRuntime {
             updateRamblerState(headerArea, state);
             applyRootTopBreathingRoom(root, density, state);
             applyHeaderPadding(root, headerArea, cfg.sidePaddingDp, density, state);
+            growHeaderForLightBar(root, headerArea, density, state);
         } else {
             clearRamblerState(state);
             applyRootTopBreathingRoom(root, density, state);
@@ -1199,6 +1200,7 @@ public final class ColorOs17KeyboardRuntime {
                     break;
             }
         }
+        liftPunctuation(state);
     }
 
     private static void applyRootTopBreathingRoom(View root, float density, SessionState state) {
@@ -1364,6 +1366,51 @@ public final class ColorOs17KeyboardRuntime {
         if (moved && header.isLayoutRequested()) state.awaitingLayout = true;
     }
 
+    /**
+     * Gboard gives the toolbar row a fixed height, so padding alone squeezes and clips the round
+     * buttons. While dictating, the row takes over the space the panel gives up above it.
+     */
+    private static void growHeaderForLightBar(View root, View header, float density, SessionState state) {
+        Rect rootOriginal = state.originalPaddings.get(root);
+        int extra = !state.ramblerActive || rootOriginal == null ? 0
+                : HeaderSpacing.voiceGrowth(rootOriginal.top, density);
+        if (extra <= 0) {
+            restoreHeaderHeights(state);
+            return;
+        }
+        // Every fixed-height container around the row has to grow, or the outer one clips it.
+        View current = header;
+        while (current != null && current != root) {
+            ViewGroup.LayoutParams params = current.getLayoutParams();
+            if (params != null && params.height > 0) {
+                int[] heights = state.grownHeights.get(current);
+                if (heights == null || params.height != heights[1]) {
+                    heights = new int[]{params.height, params.height + extra};
+                    state.grownHeights.put(current, heights);
+                    params.height = heights[1];
+                    current.setLayoutParams(params);
+                    state.awaitingLayout = true;
+                }
+            }
+            current = current.getParent() instanceof View parent ? parent : null;
+        }
+    }
+
+    private static void restoreHeaderHeights(SessionState state) {
+        if (state.grownHeights.isEmpty()) return;
+        for (Map.Entry<View, int[]> entry : state.grownHeights.entrySet()) {
+            View view = entry.getKey();
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            // Leave the row alone if Gboard gave it a new height in the meantime.
+            if (params != null && params.height == entry.getValue()[1]) {
+                params.height = entry.getValue()[0];
+                view.setLayoutParams(params);
+                state.awaitingLayout = true;
+            }
+        }
+        state.grownHeights.clear();
+    }
+
     private static void restoreHostPadding(SessionState state) {
         View host = state.paddedHost != null ? state.paddedHost.get() : null;
         Rect own = state.paddedHostOriginal;
@@ -1386,6 +1433,7 @@ public final class ColorOs17KeyboardRuntime {
     private static void clearRamblerState(SessionState state) {
         state.voiceStyles.restore();
         restoreHostPadding(state);
+        restoreHeaderHeights(state);
         state.ramblerActive = false;
         state.lightBarHost = null;
         state.ramblerConfirmSlot = null;
@@ -2154,6 +2202,69 @@ public final class ColorOs17KeyboardRuntime {
         }
         styleKeyScopeRecursive(scope, keyBgView, isSpaceBar, forceTextColors, lettersUppercase, cfg,
                 keyTypeface, primaryColor, secondaryColor, density, state);
+        // Shift and Delete have a wider gap on one side, so their face is not centered in the slot.
+        int shift = keyBgView.getBackground() instanceof CouiGlassKeyDrawable glass ? glass.getFaceOffsetX() : 0;
+        centerOnKeyFace(scope, keyBgView, isSpaceBar, shift, state);
+        TextView comma = findComma(scope);
+        if (comma != null) state.commaHasHint = hasVisibleIcon(scope, keyBgView, isSpaceBar);
+    }
+
+    private static void centerOnKeyFace(
+            View view, View keyBgView, boolean isSpaceBar, int shift, SessionState state) {
+        if (view instanceof TextView || view instanceof ImageView) {
+            String tag = view.getTag() instanceof String s ? s : "";
+            if (view == keyBgView || (view instanceof ImageView img
+                    && isBackgroundOrBorderImageView(img, false, tag, isSpaceBar))) return;
+            Float original = state.contentOffsets.get(view);
+            if (shift == 0 && original == null) return;
+            if (original == null) {
+                original = view.getTranslationX();
+                state.contentOffsets.put(view, original);
+            }
+            view.setTranslationX(original + shift);
+            if (shift == 0) state.contentOffsets.remove(view);
+        } else if (view instanceof ViewGroup group) {
+            for (int i = 0, c = group.getChildCount(); i < c; i++) {
+                centerOnKeyFace(group.getChildAt(i), keyBgView, isSpaceBar, shift, state);
+            }
+        }
+    }
+
+    private static TextView findComma(View view) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof TextView tv) return ",".contentEquals(tv.getText()) ? tv : null;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0, c = group.getChildCount(); i < c; i++) {
+                TextView found = findComma(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasVisibleIcon(View view, View keyBgView, boolean isSpaceBar) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        if (view instanceof ImageView img) {
+            String tag = view.getTag() instanceof String s ? s : "";
+            return view != keyBgView && img.getDrawable() != null && img.getHeight() > 0
+                    && !isBackgroundOrBorderImageView(img, false, tag, isSpaceBar);
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0, c = group.getChildCount(); i < c; i++) {
+                if (hasVisibleIcon(group.getChildAt(i), keyBgView, isSpaceBar)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** An emoji hint above the comma needs room. The period follows so both keep one baseline. */
+    private static void liftPunctuation(SessionState state) {
+        for (Map.Entry<TextView, Float> entry : state.labelOffsets.entrySet()) {
+            TextView label = entry.getKey();
+            boolean atSign = "@".contentEquals(label.getText());
+            float lift = atSign ? 0.04f : state.commaHasHint ? 0.16f : 0.38f;
+            label.setTranslationY(entry.getValue() - label.getTextSize() * lift);
+        }
     }
 
     private static void styleKeyScopeRecursive(
@@ -2192,8 +2303,6 @@ public final class ColorOs17KeyboardRuntime {
                 boolean atSign = "@".contentEquals(tv.getText());
                 if (punctuation || atSign) {
                     state.labelOffsets.putIfAbsent(tv, tv.getTranslationY());
-                    // Comma and period share one lift so they keep a common baseline.
-                    tv.setTranslationY(state.labelOffsets.get(tv) - tv.getTextSize() * (atSign ? 0.04f : 0.38f));
                     tv.setScaleX(atSign ? 1f : 1.3f);
                     tv.setScaleY(atSign ? 1f : 1.3f);
                 } else {
@@ -2863,6 +2972,9 @@ public final class ColorOs17KeyboardRuntime {
         state.blurController.clearAll();
         state.labelOffsets.forEach(ColorOs17KeyboardRuntime::restoreLabel);
         state.labelOffsets.clear();
+        state.contentOffsets.forEach(View::setTranslationX);
+        state.contentOffsets.clear();
+        state.commaHasHint = false;
 
         for (Map.Entry<View, Rect> e : state.originalPaddings.entrySet()) {
             try {
@@ -3038,6 +3150,9 @@ public final class ColorOs17KeyboardRuntime {
         final Map<ImageView, ColorStateList> originalImageTints = new IdentityHashMap<>();
         final Map<TextView, Typeface> originalTypefaces = new IdentityHashMap<>();
         final Map<TextView, Float> labelOffsets = new WeakHashMap<>();
+        final Map<View, Float> contentOffsets = new WeakHashMap<>();
+        final Map<View, int[]> grownHeights = new WeakHashMap<>();
+        boolean commaHasHint;
         final Map<TextView, Float> originalTextSizes = new IdentityHashMap<>();
         final Map<TextView, Boolean> subLabelViews = new IdentityHashMap<>();
 

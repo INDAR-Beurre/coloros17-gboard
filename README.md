@@ -49,6 +49,8 @@ The patched app installs next to your existing Gboard as `dev.coloros17.gboard`.
 
 See v1.5.0 on the Android 14 emulator in [light mode](assets/screenshots/v1.5-light.png) and [dark mode](assets/screenshots/v1.5-dark.png).
 
+![Dictation bar in v1.5.1, light and dark](assets/screenshots/v1.5.1-dictation.png)
+
 ![Toolbox, main keyboard and emoji panel in dark and light glass](assets/screenshots/preview.png)
 
 - **Frosted glass:** live blur of the app behind the keyboard, rounded top corners and a seamless gesture bar.

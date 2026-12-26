@@ -14,6 +14,18 @@ public class HeaderSpacingTest {
         }
     }
 
+    @Test public void dictationKeepsTheButtonsAtTheirFullHeight() {
+        for (float density : new float[]{1, 1.5f, 2, 2.625f, 3, 3.5f, 4}) {
+            for (int root : new int[]{0, 5, 24}) {
+                int row = Math.round(44 * density);
+                HeaderSpacing normal = new HeaderSpacing(density, root, 0, 0, false);
+                HeaderSpacing voice = new HeaderSpacing(density, root, 0, 0, true);
+                int grown = row + HeaderSpacing.voiceGrowth(root, density);
+                assertEquals(row - normal.top - normal.bottom, grown - voice.top - voice.bottom);
+            }
+        }
+    }
+
     @Test public void nativePaddingIsPreserved() {
         for (int root : new int[]{0, 5, 24}) {
             for (int top : new int[]{0, 12, 30}) {

@@ -88,6 +88,11 @@ public final class CouiGlassKeyDrawable extends Drawable {
         return original;
     }
 
+    /** How far the visible face sits right of the view's center. */
+    public int getFaceOffsetX() {
+        return (inset.left - inset.right) / 2;
+    }
+
     public int getRole() {
         return role;
     }

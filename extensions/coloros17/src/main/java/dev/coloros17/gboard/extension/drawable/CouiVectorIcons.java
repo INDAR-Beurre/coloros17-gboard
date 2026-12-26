@@ -131,7 +131,13 @@ public final class CouiVectorIcons {
             float ox = b.left + (bw - size) * 0.5f;
             float oy = b.top + (bh - size) * 0.5f;
 
-            int saved = canvas.save();
+            // Strokes overlap where they cross. Draw them opaque and fade the whole icon once, or a
+            // translucent ink shows dark spots at every crossing.
+            int alpha = strokePaint.getAlpha();
+            int saved = alpha < 255
+                    ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, alpha) : canvas.save();
+            strokePaint.setAlpha(255);
+            fillPaint.setAlpha(255);
             canvas.translate(ox, oy);
             try {
                 switch (iconType) {
@@ -185,6 +191,8 @@ public final class CouiVectorIcons {
                 }
             } finally {
                 canvas.restoreToCount(saved);
+                strokePaint.setAlpha(alpha);
+                fillPaint.setAlpha(alpha);
             }
         }
 
@@ -406,7 +414,6 @@ public final class CouiVectorIcons {
             // Eraser collar line near top-right of pencil
             canvas.drawLine(12.8f * s, 7.8f * s, 16.2f * s, 11.2f * s, strokePaint);
             fillPaint.setPathEffect(null);
-            fillPaint.setColor(color);
             drawFourPointSparkle(canvas, 6.4f * s, 7.6f * s, 2.75f * s);
             drawFourPointSparkle(canvas, 17.6f * s, 16.9f * s, 2.75f * s);
         }
