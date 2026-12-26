@@ -15,7 +15,7 @@ public final class ColorOs17Palette {
     public final int letterKeyFill;
     public final int modifierKeyFill;
     public final int modifierActivatedFill;
-    /** Selected emoji category or tab. The accent, because white and grey both vanish on the panel. */
+    /** Selected emoji category or tab, and the ink on it. Kept from the later work: the tab needs its own tone. */
     public final int selectedFill;
     public final int selectedText;
     public final int tabText;
@@ -133,37 +133,113 @@ public final class ColorOs17Palette {
 
         int enterAccent = resolveEnterAccent(context, cfg, dark);
         boolean enterMatchesKeys = cfg.enterAccentMode == ColorOs17Prefs.ACCENT_MATCH_KEYS;
-        int primary = dark ? 0xFFF2F4F8 : 0xFF181B22;
-        int enterFg = enterMatchesKeys ? primary
-                : cfg.enterAccentMode == ColorOs17Prefs.ACCENT_COUI_BLUE ? Color.WHITE
+        int enterFg = enterMatchesKeys
+                ? (dark ? 0xF2FFFFFF : 0xE6000000)
                 : HctColorUtil.contrastForeground(enterAccent);
 
-        int panel = surface(dark ? 0xD4121419 : 0xDBE3E6EC, solid, cfg.panelOpacity);
-        int letters = surface(dark ? 0xCC393E48 : 0xF7FFFFFF, solid, cfg.keyOpacity);
-        int modifier = surface(dark ? 0xE04C5363 : 0xF5BCC4D1, solid, cfg.keyOpacity);
-        int toolbar = surface(dark ? 0xCC30343D : 0xF5FFFFFF, solid, cfg.keyOpacity);
-        int chip = surface(dark ? 0xD62A2E38 : 0xF5FFFFFF, solid, cfg.keyOpacity);
-        int popup = surface(dark ? 0xFA4A5060 : 0xFCFFFFFF, solid, -1);
-        float lightEdge = 0.0625f * contourScale;
-        float keyLine = dark ? (solid ? 0.056f : 0.064f) * contourScale : lightEdge;
-        float keyGlow = dark ? (solid ? 0.034f : 0.048f) * contourScale : 0f;
-        float circleLine = dark ? (solid ? 0.044f : 0.050f) * contourScale : lightEdge;
-        float circleGlow = dark ? (solid ? 0.024f : 0.034f) * contourScale : 0f;
-        float actionLine = dark ? (solid ? 0.080f : 0.100f) * contourScale : lightEdge;
-        return new ColorOs17Palette(dark, tier, panel, letters, modifier,
-                dark ? 0xFF667086 : Color.WHITE,
-                enterAccent,
-                cfg.enterAccentMode == ColorOs17Prefs.ACCENT_COUI_BLUE
-                        ? Color.WHITE : HctColorUtil.contrastForeground(enterAccent),
-                dark ? 0xFFD3D8E3 : 0xFF383D4A, letters, toolbar, chip, popup, enterAccent, enterFg,
-                primary, dark ? 0xFFA4ABBC : 0xFF505666,
-                (dark ? 0.15f : 0.75f) * contourScale, 0f,
-                keyLine, keyGlow, circleLine, circleGlow, actionLine, 0, cfg.version);
-    }
+        if (dark) {
+            // Smoked dark obsidian panel and translucent keys so the top/bottom contour bevel reads cleanly.
+            int panelAlpha = solid ? 255
+                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 168);
+            int letterAlpha = solid ? 255
+                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 36);
+            int modAlpha = solid ? 255 : Math.max(20, Math.round(letterAlpha * 0.84f));
+            int spaceAlpha = solid ? 255 : Math.max(26, Math.round(letterAlpha * 0.96f));
+            int pillAlpha = solid ? 255 : Math.max(22, Math.round(letterAlpha * 0.88f));
 
-    private static int surface(int color, boolean solid, int opacity) {
-        if (solid) return color | 0xFF000000;
-        return opacity < 0 ? color : (color & 0x00FFFFFF) | (percentToAlpha(opacity) << 24);
+            int panelFill = Color.argb(panelAlpha, 0x0F, 0x0F, 0x12);
+            int letterFill = solid ? 0xFF28282C : Color.argb(letterAlpha, 0xF5, 0xF6, 0xFA);
+            int modFill = solid ? 0xFF222226 : Color.argb(modAlpha, 0xF0, 0xF2, 0xF8);
+            int modActiveFill = solid ? 0xFF34343A : Color.argb(Math.min(68, letterAlpha + 14), 0xF5, 0xF6, 0xFA);
+            int spaceFill = solid ? 0xFF27272B : Color.argb(spaceAlpha, 0xF5, 0xF6, 0xFA);
+            int pillFill = solid ? 0xFF232327 : Color.argb(pillAlpha, 0xF5, 0xF6, 0xFA);
+            int chipFill = solid ? 0xFF232327 : Color.argb(Math.max(22, Math.round(letterAlpha * 0.82f)), 0xF5, 0xF6, 0xFA);
+            int popupFill = solid ? 0xFF2E2E34 : 0xEB222228;
+            // The selected tab reads as a lit key, and its icon as the panel behind it.
+            int selectedFill = Color.argb(Math.min(255, Math.max(40, letterAlpha + 30)), 0xF5, 0xF6, 0xFA);
+            int selectedText = 0xFF0F0F12;
+            int tabText = 0x9EFFFFFF;
+
+            return new ColorOs17Palette(
+                    true,
+                    tier,
+                    panelFill,
+                    letterFill,
+                    modFill,
+                    modActiveFill,
+                    selectedFill,
+                    selectedText,
+                    tabText,
+                    spaceFill,
+                    pillFill,
+                    chipFill,
+                    popupFill,
+                    enterAccent,
+                    enterFg,
+                    0xF2FFFFFF,
+                    0x9EFFFFFF,
+                    (solid ? 0.12f : 0.22f) * contourScale,
+                    (solid ? 0.02f : 0.032f) * contourScale,
+                    (solid ? 0.075f : 0.115f) * contourScale,
+                    (solid ? 0.025f : 0.055f) * contourScale,
+                    (solid ? 0.085f : 0.115f) * contourScale,
+                    (solid ? 0.03f : 0.055f) * contourScale,
+                    (solid ? 0.08f : 0.145f) * contourScale,
+                    0x2A000000,
+                    cfg.version
+            );
+        } else {
+            // Light frosted glass tokens.
+            int panelAlpha = solid ? 255
+                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 198);
+            int letterAlpha = solid ? 255
+                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 228);
+            int modAlpha = solid ? 255 : Math.max(120, Math.round(letterAlpha * 0.82f));
+            int spaceAlpha = solid ? 255 : Math.min(244, letterAlpha + 6);
+            int pillAlpha = solid ? 255 : Math.max(180, Math.round(letterAlpha * 0.94f));
+
+            int panelFill = Color.argb(panelAlpha, 0xEC, 0xEE, 0xF2);
+            int letterFill = Color.argb(letterAlpha, 0xFF, 0xFF, 0xFF);
+            int modFill = solid ? 0xFFDFE2E8 : Color.argb(modAlpha, 0xDF, 0xE3, 0xEA);
+            int modActiveFill = solid ? 0xFFFFFFFF : Color.argb(245, 0xFF, 0xFF, 0xFF);
+            int spaceFill = Color.argb(spaceAlpha, 0xFF, 0xFF, 0xFF);
+            int pillFill = Color.argb(pillAlpha, 0xFF, 0xFF, 0xFF);
+            int chipFill = Color.argb(Math.max(150, Math.round(letterAlpha * 0.88f)), 0xFF, 0xFF, 0xFF);
+            int popupFill = solid ? 0xFFFFFFFF : 0xF5FFFFFF;
+            // The selected tab reads as a lit key, and its icon as the panel behind it.
+            int selectedFill = solid ? 0xFFFFFFFF : Color.argb(245, 0xFF, 0xFF, 0xFF);
+            int selectedText = 0xE6000000;
+            int tabText = 0x8A000000;
+
+            return new ColorOs17Palette(
+                    false,
+                    tier,
+                    panelFill,
+                    letterFill,
+                    modFill,
+                    modActiveFill,
+                    selectedFill,
+                    selectedText,
+                    tabText,
+                    spaceFill,
+                    pillFill,
+                    chipFill,
+                    popupFill,
+                    enterAccent,
+                    enterFg,
+                    0xE6000000,
+                    0x8A000000,
+                    (solid ? 0.25f : 0.62f) * contourScale,
+                    (solid ? 0.04f : 0.14f) * contourScale,
+                    (solid ? 0.30f : 0.65f) * contourScale,
+                    (solid ? 0.04f : 0.12f) * contourScale,
+                    (solid ? 0.34f : 0.70f) * contourScale,
+                    (solid ? 0.04f : 0.13f) * contourScale,
+                    (solid ? 0.16f : 0.28f) * contourScale,
+                    0x14000000,
+                    cfg.version
+            );
+        }
     }
 
     private static int percentToAlpha(int percent) {

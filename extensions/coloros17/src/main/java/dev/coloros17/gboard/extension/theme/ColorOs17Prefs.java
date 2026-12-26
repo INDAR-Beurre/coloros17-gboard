@@ -77,16 +77,16 @@ public final class ColorOs17Prefs {
     public static final String KEY_FONT_SCALE_PCT = "key_font_scale_pct";
     public static final String KEY_WRITING_TOOLS_ICON = "writing_tools_gradient_enabled";
 
-    public static final int DEFAULT_BLUR_RADIUS = 48;
+    public static final int DEFAULT_BLUR_RADIUS = 56;
     public static final int DEFAULT_PANEL_OPACITY_AUTO = -1;
     public static final int DEFAULT_KEY_OPACITY_AUTO = -1;
     // The app paints behind the rounded corners, so the panel covers this much of its bottom edge.
     // 20dp stays clear of the text in a bottom input bar.
-    public static final int DEFAULT_PANEL_CORNER_DP = 20;
-    public static final int DEFAULT_KEY_CORNER_DP = 9;
+    public static final int DEFAULT_PANEL_CORNER_DP = 28;
+    public static final int DEFAULT_KEY_CORNER_DP = 11;
     public static final int DEFAULT_CONTOUR_INTENSITY = 80;
     public static final int DEFAULT_CUSTOM_ENTER_COLOR = 0xFFFF2E93;
-    public static final int DEFAULT_SIDE_PADDING_DP = 1;
+    public static final int DEFAULT_SIDE_PADDING_DP = 5;
     public static final int DEFAULT_FONT_SCALE_PCT = 100;
 
     private static final AtomicInteger VERSION = new AtomicInteger(1);
@@ -194,7 +194,7 @@ public final class ColorOs17Prefs {
                 DEFAULT_CONTOUR_INTENSITY,
                 true,
                 true,
-                ACCENT_COUI_BLUE,
+                ACCENT_MONET,
                 DEFAULT_CUSTOM_ENTER_COLOR,
                 BAR_BLUE, DEFAULT_CUSTOM_ENTER_COLOR,
                 true,
@@ -330,8 +330,8 @@ public final class ColorOs17Prefs {
                     clamp(sp.getInt(KEY_VISUAL_TIER, TIER_FULL), TIER_FULL, TIER_SOLID),
                     clamp(sp.getInt(KEY_THEME_MODE, THEME_AUTO), THEME_AUTO, THEME_LIGHT),
                     clamp(sp.getInt(KEY_BLUR_RADIUS, DEFAULT_BLUR_RADIUS), 0, 120),
-                    clampAutoOrRange(sp.getInt(KEY_PANEL_OPACITY, DEFAULT_PANEL_OPACITY_AUTO), 10, 100),
-                    clampAutoOrRange(sp.getInt(KEY_KEY_OPACITY, DEFAULT_KEY_OPACITY_AUTO), 5, 100),
+                    clampAutoOrRange(sp.getInt(KEY_PANEL_OPACITY, DEFAULT_PANEL_OPACITY_AUTO), 15, 95),
+                    clampAutoOrRange(sp.getInt(KEY_KEY_OPACITY, DEFAULT_KEY_OPACITY_AUTO), 8, 95),
                     clamp(sp.getInt(KEY_PANEL_CORNER_DP, DEFAULT_PANEL_CORNER_DP), 0, 36),
                     clamp(sp.getInt(KEY_KEY_CORNER_DP, DEFAULT_KEY_CORNER_DP), 4, 18),
                     sp.getBoolean(KEY_CONTOUR_ENABLED, true),

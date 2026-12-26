@@ -82,9 +82,21 @@ public final class ColorOs17BlurController {
 
     private boolean coexistingWithExternalBlur;
     private boolean firstCommitScheduled;
+    private boolean blurSupported;
 
     public boolean isCoexistingWithExternalBlur() {
         return coexistingWithExternalBlur;
+    }
+
+    /**
+     * False once Gboard or a failed blur has put another background back, or blur was switched on or off.
+     * The caller restyles when this turns false, so a setting change cannot leave a plain keyboard behind.
+     */
+    public boolean holds(View root) {
+        if (coexistingWithExternalBlur) return true;
+        Drawable background = root.getBackground();
+        return background != null && (background == compositeBackground || background == panelTintDrawable)
+                && blurSupported == isCrossWindowBlurSupported(root.getContext());
     }
 
     public static boolean isCrossWindowBlurSupported(Context context) {
@@ -149,12 +161,10 @@ public final class ColorOs17BlurController {
             }
         }
 
-        // Resized apps leave their bare window color behind a docked panel, so translucency only muddies the
-        // tray. Stay solid unless the user picks an opacity.
-        boolean opaque = isDocked && cfg.panelOpacity < 0;
-        int panelFill = opaque ? palette.panelFill | 0xff000000 : palette.panelFill;
-        boolean wantBlur = !opaque && cfg.effectiveBlur(keyboardRoot.getContext())
-                && isCrossWindowBlurSupported(keyboardRoot.getContext())
+        // The original frosted panel: blurred backdrop with the palette's own translucency, in every app.
+        blurSupported = isCrossWindowBlurSupported(keyboardRoot.getContext());
+        boolean wantBlur = cfg.effectiveBlur(keyboardRoot.getContext())
+                && blurSupported
                 && BLUR_FAILURES.get() < MAX_BLUR_FAILURES;
 
         if (!externalBlur) {
@@ -163,17 +173,21 @@ public final class ColorOs17BlurController {
             boolean wantNav = join && inputView != null && inputView.getPaddingBottom() > 0;
             float bottomRadius = isDocked ? 0f : topRadius;
 
-            if (wantNav) {
-                navStripJoined = wantBlur && updateNavigationStrip(inputView, cfg.blurRadiusPx, navigation);
-                if (!navStripJoined) updateSolidNavigationStrip(inputView, navigation);
+            if (wantNav && wantBlur) {
+                navStripJoined = updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill);
+                if (navStripJoined && window != null) joinNavigation(window, Color.TRANSPARENT, !palette.dark);
             } else {
                 clearNavigationStrip();
+                navStripJoined = false;
+                if (wantNav) {
+                    // Solid tier seamless nav tint matching panel fill
+                    updateSolidNavigationStrip(inputView, navigation);
+                }
+                if (join && window != null) joinNavigation(window, navigation, !palette.dark);
+                else restoreNavigation();
             }
-
-            if (join && window != null) joinNavigation(window, navigation);
-            else restoreNavigation();
             applyRootGlassBackground(keyboardRoot, wantBlur ? cfg.blurRadiusPx : 0,
-                    topRadius, bottomRadius, panelFill);
+                    topRadius, bottomRadius, palette.panelFill);
         } else {
             // Defer blur & nav strip to external Frosted Glass, clean up ours if previously installed.
             restoreRootBackgroundIfOwned();
@@ -422,7 +436,7 @@ public final class ColorOs17BlurController {
         }
     }
 
-    private void joinNavigation(Window window, int color) {
+    private void joinNavigation(Window window, int color, boolean lightIcons) {
         if (ownedWindow != window) {
             restoreNavigation();
             ownedWindow = window;
@@ -437,7 +451,8 @@ public final class ColorOs17BlurController {
         // The strip follows our theme, which can differ from the one Gboard styled its buttons for.
         if (Build.VERSION.SDK_INT >= 30 && window.getInsetsController() != null) {
             int flag = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            boolean light = Color.luminance(color) > 0.4f;
+            // With a transparent bar the colour says nothing, so the caller says which theme it is drawing.
+            boolean light = lightIcons;
             if (((window.getInsetsController().getSystemBarsAppearance() & flag) != 0) != light) {
                 window.getInsetsController().setSystemBarsAppearance(light ? flag : 0, flag);
             }

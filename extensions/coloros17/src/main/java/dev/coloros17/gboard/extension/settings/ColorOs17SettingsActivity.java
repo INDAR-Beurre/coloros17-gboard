@@ -261,12 +261,13 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSliderRow(glassCard, "Backdrop blur radius", 0, 96, cfg.blurRadiusPx, "px",
                 val -> saveInt(ColorOs17Prefs.KEY_BLUR_RADIUS, val, false));
         addDivider(glassCard);
-        int panelOpDisplay = cfg.panelOpacity < 0 ? 100 : cfg.panelOpacity;
-        addSliderRow(glassCard, "Panel opacity", 10, 100, panelOpDisplay, "%",
+        // With "auto" the palette picks the original frosted values, so show what those come to.
+        int panelOpDisplay = cfg.panelOpacity < 0 ? (uiDark ? 66 : 78) : cfg.panelOpacity;
+        addSliderRow(glassCard, "Panel opacity", 15, 95, panelOpDisplay, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_PANEL_OPACITY, val, false));
         addDivider(glassCard);
-        int keyOpDisplay = cfg.keyOpacity < 0 ? (uiDark ? 80 : 97) : cfg.keyOpacity;
-        addSliderRow(glassCard, "Keycap glass opacity", 5, 100, keyOpDisplay, "%",
+        int keyOpDisplay = cfg.keyOpacity < 0 ? (uiDark ? 14 : 89) : cfg.keyOpacity;
+        addSliderRow(glassCard, "Keycap glass opacity", 8, 95, keyOpDisplay, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_KEY_OPACITY, val, false));
         addDivider(glassCard);
         addSliderRow(glassCard, "Key corner radius", 4, 18, cfg.keyCornerDp, "dp",

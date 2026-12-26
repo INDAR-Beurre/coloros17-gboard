@@ -200,14 +200,14 @@ public final class ColorOs17PopupRuntime {
                 view.setBackground(glass);
             }
 
-            // Match keyboard surface palette cleanly (zero wallpaper/purple cast)
-            int monoFill = palette.popupFill;
-            int monoActive = palette.dark ? 0xFF3E4450 : 0xFFE5E8EE;
+            // Pure minimal monochrome surface (zero wallpaper/purple color cast)
+            int monoFill = palette.dark ? 0xF2232326 : 0xFAFFFFFF;
+            int monoActive = palette.dark ? 0xFF3A3A3E : 0xFFE5E6E8;
             float lineAlpha = cfg.contourEnabled && cfg.keyContourEnabled
-                    ? (palette.dark ? palette.keyContourLineAlpha * 0.90f : 0.08f)
+                    ? (palette.dark ? palette.keyContourLineAlpha * 0.85f : 0.25f)
                     : 0f;
             float glowAlpha = cfg.contourEnabled && cfg.keyContourEnabled
-                    ? (palette.dark ? palette.keyInnerGlowAlpha * 0.70f : 0f)
+                    ? (palette.dark ? palette.keyInnerGlowAlpha * 0.65f : 0.04f)
                     : 0f;
 
             glass.updateStyle(

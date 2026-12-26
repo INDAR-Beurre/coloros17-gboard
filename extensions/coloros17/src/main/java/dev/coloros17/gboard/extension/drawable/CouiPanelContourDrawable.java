@@ -2,15 +2,13 @@ package dev.coloros17.gboard.extension.drawable;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Shader;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 
-
+import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
 
 /**
  * ViewOverlay drawable that renders the top rounded contour rim and subtle inward glow
@@ -25,7 +23,6 @@ public final class CouiPanelContourDrawable extends Drawable {
     private float innerGlowAlpha;
     private boolean dark;
     private boolean enabled;
-    private float lastFadeEnd;
 
     public CouiPanelContourDrawable(float density) {
         this.density = density;
@@ -62,32 +59,22 @@ public final class CouiPanelContourDrawable extends Drawable {
         int totalH = b.height();
         if (w <= 4 || totalH <= 4) return;
 
-        float stroke = Math.max(1f, density);
-        float r = Math.max(0, topRadiusPx - stroke * 0.5f);
+        // Only rasterize the top strip where top rounded corners and inward top glow live.
+        // Generous strip height ensures the top glow fades cleanly to 0.000 well before the bottom!
+        int stripH = Math.min(totalH, Math.max(Math.round(topRadiusPx * 2.2f), Math.round(density * 60f)));
+
         int saved = canvas.save();
-        float fadeEnd = b.top + topRadiusPx + stroke;
-        if (fadeEnd != lastFadeEnd) {
-            paint.setShader(new LinearGradient(0, b.top, 0, fadeEnd, Color.WHITE,
-                    0x00ffffff, Shader.TileMode.CLAMP));
-            lastFadeEnd = fadeEnd;
+        canvas.translate(b.left, b.top);
+        try {
+            CouiContourShaderEngine.drawHardwareOrCached(
+                    canvas, paint, w, stripH, topRadiusPx, 0f, density,
+                    CouiContourShaderEngine.STYLE_PANEL_TOP,
+                    Color.TRANSPARENT, lineAlpha, innerGlowAlpha, dark, 0);
+        } catch (Throwable ignored) {
+            // Never escape overlay draw
+        } finally {
+            canvas.restoreToCount(saved);
         }
-        canvas.clipRect(b.left, b.top, b.right, fadeEnd);
-        if (dark && topRadiusPx >= 2f * density) {
-            // Soft feathered inward mist along rounded dark panel top edge
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(3f, 3.2f * density));
-            paint.setColor(Color.WHITE);
-            paint.setAlpha(Math.min(255, Math.round(92f * lineAlpha)));
-            canvas.drawRoundRect(b.left + stroke, b.top + stroke, b.right - stroke,
-                    b.bottom, r, r, paint);
-        }
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(stroke);
-        paint.setColor(Color.WHITE);
-        paint.setAlpha(Math.min(255, Math.round(255 * lineAlpha)));
-        canvas.drawRoundRect(b.left + stroke / 2, b.top + stroke / 2, b.right - stroke / 2,
-                b.bottom, r, r, paint);
-        canvas.restoreToCount(saved);
     }
 
     @Override

@@ -31,8 +31,6 @@ public final class CouiActionKeyDrawable extends Drawable {
     private int accentColor;
     private float cornerRadiusPx;
     private float lineAlpha;
-    private float glowAlpha;
-    private int shadowColor;
     private boolean dark;
     private int configVersion;
 
@@ -72,14 +70,11 @@ public final class CouiActionKeyDrawable extends Drawable {
             int accentColor,
             float cornerRadiusPx,
             float lineAlpha,
-            float glowAlpha,
-            int shadowColor,
             boolean dark,
             int configVersion) {
         if (this.accentColor == accentColor
                 && Math.abs(this.cornerRadiusPx - cornerRadiusPx) < 0.25f
                 && Math.abs(this.lineAlpha - lineAlpha) < 0.005f
-                && this.glowAlpha == glowAlpha && this.shadowColor == shadowColor
                 && this.dark == dark
                 && this.configVersion == configVersion) {
             return;
@@ -87,8 +82,6 @@ public final class CouiActionKeyDrawable extends Drawable {
         this.accentColor = accentColor;
         this.cornerRadiusPx = cornerRadiusPx;
         this.lineAlpha = lineAlpha;
-        this.glowAlpha = glowAlpha;
-        this.shadowColor = shadowColor;
         this.dark = dark;
         this.configVersion = configVersion;
         clipW = -1;
@@ -185,12 +178,11 @@ public final class CouiActionKeyDrawable extends Drawable {
         int saved = canvas.save();
         try {
             canvas.translate(left, top);
+            // STYLE_ACTION gives the Enter key its own sheen, as the original look had.
             CouiContourShaderEngine.drawHardwareOrCached(
                     canvas, bitmapPaint, w, h, cornerRadiusPx, cornerRadiusPx, density,
-                    CouiContourShaderEngine.STYLE_KEY, accentColor,
-                    dark ? lineAlpha * 0.78f : lineAlpha,
-                    dark ? glowAlpha * 0.55f : glowAlpha,
-                    dark, shadowColor);
+                    CouiContourShaderEngine.STYLE_ACTION, accentColor,
+                    lineAlpha, lineAlpha * 0.30f, dark, 0);
 
             if (neighborGlowProgress > 0.004f && neighborRadiusPx > 1f) {
                 ensureClipPath(w, h, cornerRadiusPx);

@@ -121,9 +121,10 @@ public final class ColorOs17KeyboardRuntime {
     }
 
     /**
-     * Resized apps end at the keyboard's content inset, so their bare window color shows in the rounded
-     * corner cutouts. Report the inset one radius lower to let the app paint behind the arc. Native apps
-     * keep the real visible edge for panning, and the touch area never changes.
+     * Browsers end the page at the keyboard's inset, so their bare window color shows in the rounded
+     * corner cutouts. Report the inset one radius lower to let the page paint behind the arc. Other apps
+     * get the exact edge: most already draw behind the keyboard, and if the content and visible insets
+     * ever differ, Android pans the window on top of the app's own move. The touch area never changes.
      */
     public static void adjustDockedInsets(InputMethodService service, InputMethodService.Insets insets) {
         try {
@@ -137,6 +138,7 @@ public final class ColorOs17KeyboardRuntime {
                     resumeStyling(live, state);
                 }
             }
+            if (!isWebField(service.getCurrentInputEditorInfo())) return;
             if (state == null || state.keyboardRoot == null || !ColorOs17Prefs.isUserUnlocked(service)
                     || service.isFullscreenMode() || service.isExtractViewShown()) return;
             View root = state.keyboardRoot.get();
@@ -157,8 +159,7 @@ public final class ColorOs17KeyboardRuntime {
             int radius = Math.round(cfg.panelCornerDp * root.getResources().getDisplayMetrics().density);
             int behindArc = top + Math.min(radius, root.getHeight() / 4);
             insets.contentTopInsets = behindArc;
-            // Browsers size the page from the visible inset instead.
-            if (isWebField(service.getCurrentInputEditorInfo())) insets.visibleTopInsets = behindArc;
+            insets.visibleTopInsets = behindArc;
         } catch (RuntimeException failure) {
             logOnce("insets", failure);
         }
@@ -625,6 +626,7 @@ public final class ColorOs17KeyboardRuntime {
                 && cachedRoot != null
                 && cachedRoot.isAttachedToWindow()
                 && cachedRoot.getVisibility() == View.VISIBLE
+                && state.blurController.holds(cachedRoot)
                 && state.appliedConfigVersion == cfg.version
                 && state.appliedDark == palette.dark
                 && state.appliedAccent == palette.enterAccent
@@ -984,6 +986,7 @@ public final class ColorOs17KeyboardRuntime {
         float keyGlow = keyContour ? palette.keyInnerGlowAlpha : 0f;
         float circleLine = keyContour ? palette.circleContourLineAlpha : 0f;
         float circleGlow = keyContour ? palette.circleInnerGlowAlpha : 0f;
+        float actionLine = keyContour ? palette.actionContourLineAlpha : 0f;
 
         boolean forceTextColors = cfg.themeMode != ColorOs17Prefs.THEME_AUTO;
         if (!forceTextColors && state.appliedConfigVersion != cfg.version) {
@@ -1015,13 +1018,14 @@ public final class ColorOs17KeyboardRuntime {
         state.appliedLettersUppercase = lettersUppercase;
 
         // 1. Apply authentic ColorOS 17 breathing room at top & user-configurable side padding (width)
-        applyRootTopBreathingRoom(root, density, state);
         View headerArea = state.mainHeaderArea != null ? state.mainHeaderArea.get() : null;
         if (headerArea != null && headerArea.isAttachedToWindow()) {
             updateRamblerState(headerArea, state);
+            applyRootTopBreathingRoom(root, density, state);
             applyHeaderPadding(headerArea, cfg.sidePaddingDp, density, state);
         } else {
             clearRamblerState(state);
+            applyRootTopBreathingRoom(root, density, state);
         }
         View ramblerConfirmSlot = state.ramblerConfirmSlot != null ? state.ramblerConfirmSlot.get() : null;
         if (ramblerConfirmSlot != null) {
@@ -1093,7 +1097,7 @@ public final class ColorOs17KeyboardRuntime {
                 case KIND_MODIFIER_KEY:
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_MODIFIER,
                             palette.modifierKeyFill, palette.modifierActivatedFill,
-                            keyRadiusPx, keyLine, keyGlow, palette, density, state);
+                            keyRadiusPx, keyLine * 0.90f, keyGlow * 0.85f, palette, density, state);
                     styleKeyContent(v, false, true, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
@@ -1221,7 +1225,7 @@ public final class ColorOs17KeyboardRuntime {
                     break;
 
                 case KIND_ACTION_KEY:
-                    applyActionKey(v, keyRadiusPx, keyLine, keyGlow, cfg, palette,
+                    applyActionKey(v, keyRadiusPx, keyLine, keyGlow, actionLine, cfg, palette,
                             keyTypeface, density, state);
                     break;
 
@@ -1241,7 +1245,8 @@ public final class ColorOs17KeyboardRuntime {
         }
         Rect orig = state.originalPaddings.get(root);
         if (orig == null) return;
-        int padTop = Math.max(orig.top, Math.round(7f * density));
+        // Rambler's bar should hug its round buttons, so the panel edge drops down to them.
+        int padTop = state.ramblerActive ? orig.top : Math.max(orig.top, Math.round(7f * density));
         if (root.getPaddingTop() != padTop) {
             root.setPadding(orig.left, padTop, orig.right, orig.bottom);
             state.awaitingLayout = true;
@@ -1468,7 +1473,8 @@ public final class ColorOs17KeyboardRuntime {
         if (orig == null) return;
         // The root adds its own space above, so weight this row to end up centered.
         int padTop = Math.max(orig.top, Math.round(4.5f * density));
-        int padBot = Math.max(orig.bottom, Math.round(3.5f * density));
+        // While dictating, the glow bar ends below this padding: match the space above the buttons.
+        int padBot = Math.max(orig.bottom, Math.round((state.ramblerActive ? 6f : 3.5f) * density));
         int desiredSide = Math.round(Math.max(0, sidePaddingDp) * density);
         // Discs sit slightly inside their slots. Pull the ends out so they line up with the key edges.
         int padH = Math.max(0, Math.max(orig.left, desiredSide) - Math.round(0.4f * density));
@@ -1766,7 +1772,7 @@ public final class ColorOs17KeyboardRuntime {
                     || role == CouiGlassKeyDrawable.ROLE_MODIFIER
                     || role == CouiGlassKeyDrawable.ROLE_SPACE) {
                 // Uniform horizontal key spacing across letters, spacebar, and modifiers.
-                normalizeKeyVisualInset(visualInset, role, density);
+                normalizeKeyVisualInset(visualInset, view, role, density);
             } else if (role == CouiGlassKeyDrawable.ROLE_CHIP && visualInset.isEmpty()) {
                 int p = Math.round(3.5f * density);
                 visualInset.set(p, p, p, p);
@@ -1799,11 +1805,40 @@ public final class ColorOs17KeyboardRuntime {
                 palette.configVersion);
     }
 
-    private static void normalizeKeyVisualInset(Rect inset, int role, float density) {
-        int side = role == CouiGlassKeyDrawable.ROLE_SPACE ? 0 : Math.round(2.75f * density);
-        inset.left = inset.right = side;
+    /**
+     * Preserves Gboard's native vertical insets (keeping Enter aligned with the bottom row,
+     * spacebar full-height, and labels vertically centered) while normalizing horizontal gaps
+     * and widening the Shift-to-Z and M-to-Backspace breathing gap.
+     */
+    private static void normalizeKeyVisualInset(Rect inset, View view, int role, float density) {
+        if (role == CouiGlassKeyDrawable.ROLE_SPACE) {
+            // Gboard's .space_bar already has ~3dp horizontal margin inside its SoftKeyView slot;
+            // adding uniformH on top doubled the gap next to Emoji and Period (~23px vs 14px).
+            inset.left = 0;
+            inset.right = 0;
+            return;
+        }
+        int uniformH = Math.round(2.65f * density);
+        inset.left = uniformH;
+        inset.right = uniformH;
+        // Preserve Gboard's extracted vertical insets; only supply a safe fallback if empty
         if (inset.top == 0 && inset.bottom == 0 && role != CouiGlassKeyDrawable.ROLE_SPACE) {
-            inset.top = inset.bottom = Math.round(5f * density);
+            int fallbackV = Math.round(4.8f * density);
+            inset.top = fallbackV;
+            inset.bottom = fallbackV;
+        }
+
+        if (role == CouiGlassKeyDrawable.ROLE_MODIFIER && view != null) {
+            Object rawTag = view.getTag();
+            String tag = rawTag instanceof String s ? s : "";
+            String desc = resolveKeyContentDescription(view);
+            int extraGap = Math.round(5.3f * density); // 2x total gap between Shift<->Z & M<->Backspace
+            if (tag.contains(".for-capslock-key") || tag.contains(".for-shift-key")
+                    || desc.contains("shift") || desc.contains("caps")) {
+                inset.right += extraGap;
+            } else if (desc.contains("delete") || desc.contains("backspace")) {
+                inset.left += extraGap;
+            }
         }
     }
 
@@ -1822,6 +1857,7 @@ public final class ColorOs17KeyboardRuntime {
             float radiusPx,
             float keyLineAlpha,
             float keyGlowAlpha,
+            float actionLineAlpha,
             ColorOs17Prefs.Config cfg,
             ColorOs17Palette palette,
             Typeface keyTypeface,
@@ -1911,9 +1947,7 @@ public final class ColorOs17KeyboardRuntime {
             action.updateStyle(
                     palette.enterAccent,
                     radiusPx,
-                    keyLineAlpha,
-                    keyGlowAlpha,
-                    palette.keyShadowColor,
+                    actionLineAlpha,
                     palette.dark,
                     palette.configVersion);
             if (view.getBackground() != null && !(view.getBackground() instanceof ColorDrawable)) {
@@ -1941,9 +1975,7 @@ public final class ColorOs17KeyboardRuntime {
             action.updateStyle(
                     palette.enterAccent,
                     radiusPx,
-                    keyLineAlpha,
-                    keyGlowAlpha,
-                    palette.keyShadowColor,
+                    actionLineAlpha,
                     palette.dark,
                     palette.configVersion);
         }

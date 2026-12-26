@@ -30,8 +30,6 @@ public final class CouiContourShaderEngine {
     public static final int STYLE_POPUP = 4;
 
     private static final LruCache<String, Bitmap> BITMAP_CACHE = new LruCache<>(64);
-    private static final ThreadLocal<Paint> KEY_FILL =
-            ThreadLocal.withInitial(() -> new Paint(Paint.ANTI_ALIAS_FLAG));
     private static final Object SHADER_LOCK = new Object();
     private static final Paint AGSL_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -230,8 +228,7 @@ public final class CouiContourShaderEngine {
             boolean dark,
             int shadowColor) {
         if (width <= 0 || height <= 0) return;
-        if ((!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE || style == STYLE_POPUP))
-                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated())) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated()) {
             drawSurfaceToCanvas(canvas, width, height, topRadiusPx, bottomRadiusPx, density,
                     style, fillArgb, lineAlpha, innerGlowAlpha, dark, shadowColor);
             return;
@@ -260,24 +257,19 @@ public final class CouiContourShaderEngine {
             float innerGlowAlpha,
             boolean dark,
             int shadowColor) {
-        if (!dark && (style == STYLE_KEY || style == STYLE_ACTION || style == STYLE_CIRCLE || style == STYLE_POPUP)) {
-            Paint fill = KEY_FILL.get();
-            fill.setStyle(Paint.Style.FILL);
-            fill.setColor(fillArgb);
-            canvas.drawRoundRect(0, 0, width, height, topRadiusPx, topRadiusPx, fill);
-            if (lineAlpha > 0.005f) {
-                float stroke = Math.max(1f, 0.5f * density);
-                float inset = stroke * 0.5f;
-                float radius = Math.max(0f, topRadiusPx - inset);
-                fill.setStyle(Paint.Style.STROKE);
-                fill.setStrokeWidth(stroke);
-                fill.setColor(style == STYLE_ACTION ? Color.WHITE : 0xff101420);
-                fill.setAlpha(Math.round(255f * clamp01(lineAlpha)));
-                canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, fill);
-            }
-            return;
+        float shadowPadBottom = 0f;
+        if (!dark && shadowColor != 0 && Color.alpha(shadowColor) > 0
+                && (style == STYLE_KEY || style == STYLE_CIRCLE || style == STYLE_POPUP)) {
+            shadowPadBottom = Math.max(1f, density * 0.9f);
+            Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            shadowPaint.setColor(shadowColor);
+            float r = Math.min(topRadiusPx, Math.min(width, height) * 0.5f);
+            RectF shadowRect = new RectF(1.2f * density, shadowPadBottom,
+                    width - 1.2f * density, height);
+            canvas.drawRoundRect(shadowRect, r, r, shadowPaint);
         }
-        int drawH = height;
+
+        int drawH = Math.max(1, Math.round(height - shadowPadBottom));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && canvas.isHardwareAccelerated()
                 && drawWithAgsl(canvas, width, drawH, topRadiusPx, bottomRadiusPx, density,
@@ -323,8 +315,8 @@ public final class CouiContourShaderEngine {
                         ? 5.0f
                         : (isCircle ? Math.max(7.2f, 3.8f * density) : Math.max(6.8f, 3.5f * density));
 
-                float topRimAlpha = clamp01(lineAlpha * (isPanel || style == STYLE_ACTION ? 1f : 0.85f));
-                float botRimAlpha = isPanel ? 0f : clamp01(lineAlpha * (style == STYLE_ACTION ? 0.65f : 1.25f));
+                float topRimAlpha = clamp01(lineAlpha);
+                float botRimAlpha = isPanel ? 0f : clamp01(lineAlpha * (style == STYLE_ACTION ? 0.65f : 1.12f));
 
                 float innerDepth = isPanel
                         ? Math.min(h * 0.42f, 11f * density)
