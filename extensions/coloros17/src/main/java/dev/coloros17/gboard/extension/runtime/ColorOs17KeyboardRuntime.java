@@ -16,13 +16,11 @@ import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
-import android.text.InputType;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
-import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -120,12 +118,7 @@ public final class ColorOs17KeyboardRuntime {
         return dark ? HctColorUtil.COUI_BLUE_DARK : HctColorUtil.COUI_BLUE_LIGHT;
     }
 
-    /**
-     * Browsers end the page at the keyboard's inset, so their bare window color shows in the rounded
-     * corner cutouts. Report the inset one radius lower to let the page paint behind the arc. Other apps
-     * get the exact edge: most already draw behind the keyboard, and if the content and visible insets
-     * ever differ, Android pans the window on top of the app's own move. The touch area never changes.
-     */
+    // Keep Gboard's full insets for every editor. Corners clip the panel visually only.
     public static void adjustDockedInsets(InputMethodService service, InputMethodService.Insets insets) {
         try {
             SessionState state = activeSessionRef == null ? null : activeSessionRef.get();
@@ -138,39 +131,9 @@ public final class ColorOs17KeyboardRuntime {
                     resumeStyling(live, state);
                 }
             }
-            if (!isWebField(service.getCurrentInputEditorInfo())) return;
-            if (state == null || state.keyboardRoot == null || !ColorOs17Prefs.isUserUnlocked(service)
-                    || service.isFullscreenMode() || service.isExtractViewShown()) return;
-            View root = state.keyboardRoot.get();
-            if (root == null || !root.isShown() || !DOCKED_ROOT_TAG.equals(root.getTag())
-                    || root.getWidth() != root.getRootView().getWidth()) return;
-            ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(service);
-            if (!cfg.enabled || cfg.panelCornerDp <= 0) return;
-            int[] location = new int[2];
-            root.getLocationInWindow(location);
-            int top = location[1];
-            if (top <= 0 || Math.abs(insets.contentTopInsets - top) > 2
-                    || Math.abs(insets.visibleTopInsets - top) > 2) return;
-            if (insets.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT
-                    || insets.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_VISIBLE) {
-                insets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION;
-                insets.touchableRegion.set(0, top, root.getRootView().getWidth(), root.getRootView().getHeight());
-            }
-            int radius = Math.round(cfg.panelCornerDp * root.getResources().getDisplayMetrics().density);
-            int behindArc = top + Math.min(radius, root.getHeight() / 4);
-            insets.contentTopInsets = behindArc;
-            insets.visibleTopInsets = behindArc;
         } catch (RuntimeException failure) {
             logOnce("insets", failure);
         }
-    }
-
-    private static boolean isWebField(EditorInfo info) {
-        if (info == null || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
-        int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
-        return variation == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
-                || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
-                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
     }
 
     public static void styleInlineSuggestions(Context context, Bundle styles) {
@@ -608,12 +571,13 @@ public final class ColorOs17KeyboardRuntime {
             }
         }
 
-        if (!canaryStale && state.ramblerActive) {
+        if (!canaryStale && state.mainHeaderArea != null) {
             // Gboard adds and removes the light bar without a layout pass.
             View host = state.lightBarHost != null ? state.lightBarHost.get() : null;
             View header = state.mainHeaderArea != null ? state.mainHeaderArea.get() : null;
             View confirm = state.ramblerConfirmSlot != null ? state.ramblerConfirmSlot.get() : null;
-            if (host != RamblerCompat.findLightBarHost(header)) {
+            if (host != RamblerCompat.findLightBarHost(header)
+                    || state.ramblerActive != (host != null || RamblerCompat.isSessionVisible(header))) {
                 canaryStale = true;
             } else if (host != null && confirm != null && cfg.ramblerMode != ColorOs17Prefs.BAR_WALLPAPER
                     && confirmTintLost(confirm, state.voiceStyles)) {
@@ -756,7 +720,7 @@ public final class ColorOs17KeyboardRuntime {
         }
         Object rawTag = view.getTag();
         if (rawTag instanceof String tag) {
-            if (tag.equals(".keyboard-header-area") && view.getHeight() > 0 && view.getHeight() < 320) {
+            if (tag.equals(".keyboard-header-area") && view.getHeight() > 0 && view.getHeight() < 128 * view.getResources().getDisplayMetrics().density) {
                 state.mainHeaderArea = new WeakReference<>(view);
             }
             if (tag.equals(".keyboard-body-area") || tag.startsWith(".keyboard-body-area.")) {
@@ -1022,7 +986,7 @@ public final class ColorOs17KeyboardRuntime {
         if (headerArea != null && headerArea.isAttachedToWindow()) {
             updateRamblerState(headerArea, state);
             applyRootTopBreathingRoom(root, density, state);
-            applyHeaderPadding(headerArea, cfg.sidePaddingDp, density, state);
+            applyHeaderPadding(root, headerArea, cfg.sidePaddingDp, density, state);
         } else {
             clearRamblerState(state);
             applyRootTopBreathingRoom(root, density, state);
@@ -1097,7 +1061,7 @@ public final class ColorOs17KeyboardRuntime {
                 case KIND_MODIFIER_KEY:
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_MODIFIER,
                             palette.modifierKeyFill, palette.modifierActivatedFill,
-                            keyRadiusPx, keyLine * 0.90f, keyGlow * 0.85f, palette, density, state);
+                            keyRadiusPx, keyLine, keyGlow, palette, density, state);
                     styleKeyContent(v, false, true, lettersUppercase, cfg, keyTypeface,
                             palette.primaryText, palette.secondaryText, density, state);
                     break;
@@ -1245,8 +1209,8 @@ public final class ColorOs17KeyboardRuntime {
         }
         Rect orig = state.originalPaddings.get(root);
         if (orig == null) return;
-        // Rambler's bar should hug its round buttons, so the panel edge drops down to them.
-        int padTop = state.ramblerActive ? orig.top : Math.max(orig.top, Math.round(7f * density));
+        // Let the light bar paint the space above its controls during dictation.
+        int padTop = state.ramblerActive ? orig.top : HeaderSpacing.root(orig.top, density);
         if (root.getPaddingTop() != padTop) {
             root.setPadding(orig.left, padTop, orig.right, orig.bottom);
             state.awaitingLayout = true;
@@ -1463,7 +1427,7 @@ public final class ColorOs17KeyboardRuntime {
         }
     }
 
-    private static void applyHeaderPadding(View header, int sidePaddingDp, float density, SessionState state) {
+    private static void applyHeaderPadding(View root, View header, int sidePaddingDp, float density, SessionState state) {
         if (!state.originalPaddings.containsKey(header)) {
             state.originalPaddings.put(header, new Rect(
                     header.getPaddingLeft(), header.getPaddingTop(),
@@ -1471,10 +1435,11 @@ public final class ColorOs17KeyboardRuntime {
         }
         Rect orig = state.originalPaddings.get(header);
         if (orig == null) return;
-        // The root adds its own space above, so weight this row to end up centered.
-        int padTop = Math.max(orig.top, Math.round(4.5f * density));
-        // While dictating, the glow bar ends below this padding: match the space above the buttons.
-        int padBot = Math.max(orig.bottom, Math.round((state.ramblerActive ? 6f : 3.5f) * density));
+        Rect rootPadding = state.originalPaddings.get(root);
+        HeaderSpacing spacing = new HeaderSpacing(density, rootPadding == null ? 0 : rootPadding.top,
+                orig.top, orig.bottom, state.ramblerActive);
+        int padTop = spacing.top;
+        int padBot = spacing.bottom;
         int desiredSide = Math.round(Math.max(0, sidePaddingDp) * density);
         // Discs sit slightly inside their slots. Pull the ends out so they line up with the key edges.
         int padH = Math.max(0, Math.max(orig.left, desiredSide) - Math.round(0.4f * density));

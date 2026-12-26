@@ -124,7 +124,8 @@ public final class SafeBlurLayerDrawable extends LayerDrawable {
                 outlineW = w;
                 outlineH = h;
             }
-            outline.setPath(cachedOutlinePath);
+            if (android.os.Build.VERSION.SDK_INT >= 30) outline.setPath(cachedOutlinePath);
+            else outline.setConvexPath(cachedOutlinePath);
         } catch (Throwable ignored) {
             outline.setEmpty();
         }

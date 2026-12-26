@@ -139,25 +139,19 @@ public final class ColorOs17Palette {
 
         if (dark) {
             // Smoked dark obsidian panel and translucent keys so the top/bottom contour bevel reads cleanly.
-            int panelAlpha = solid ? 255
-                    : (cfg.panelOpacity >= 0 ? percentToAlpha(cfg.panelOpacity) : 168);
-            int letterAlpha = solid ? 255
-                    : (cfg.keyOpacity >= 0 ? percentToAlpha(cfg.keyOpacity) : 36);
-            int modAlpha = solid ? 255 : Math.max(20, Math.round(letterAlpha * 0.84f));
-            int spaceAlpha = solid ? 255 : Math.max(26, Math.round(letterAlpha * 0.96f));
-            int pillAlpha = solid ? 255 : Math.max(22, Math.round(letterAlpha * 0.88f));
-
-            int panelFill = Color.argb(panelAlpha, 0x0F, 0x0F, 0x12);
-            int letterFill = solid ? 0xFF28282C : Color.argb(letterAlpha, 0xF5, 0xF6, 0xFA);
-            int modFill = solid ? 0xFF222226 : Color.argb(modAlpha, 0xF0, 0xF2, 0xF8);
-            int modActiveFill = solid ? 0xFF34343A : Color.argb(Math.min(68, letterAlpha + 14), 0xF5, 0xF6, 0xFA);
-            int spaceFill = solid ? 0xFF27272B : Color.argb(spaceAlpha, 0xF5, 0xF6, 0xFA);
-            int pillFill = solid ? 0xFF232327 : Color.argb(pillAlpha, 0xF5, 0xF6, 0xFA);
-            int chipFill = solid ? 0xFF232327 : Color.argb(Math.max(22, Math.round(letterAlpha * 0.82f)), 0xF5, 0xF6, 0xFA);
-            int popupFill = solid ? 0xFF2E2E34 : 0xEB222228;
-            // The selected tab reads as a lit key, and its icon as the panel behind it.
-            int selectedFill = Color.argb(Math.min(255, Math.max(40, letterAlpha + 30)), 0xF5, 0xF6, 0xFA);
-            int selectedText = 0xFF0F0F12;
+            // Keep the original smoked ColorOS 17 surface tiers. Very low-alpha key faces make
+            // the contour shader disappear against dark wallpapers and read as stock Gboard.
+            int panelFill = surface(0xD4121419, solid, cfg.panelOpacity);
+            int letterFill = surface(0xCC2F343E, solid, cfg.keyOpacity);
+            int modFill = surface(0xE03E4450, solid, cfg.keyOpacity);
+            int modActiveFill = solid ? 0xFF474E5E : 0xFF596275;
+            int spaceFill = surface(0xCC2F343E, solid, cfg.keyOpacity);
+            int pillFill = surface(0xCC2A2E38, solid, cfg.keyOpacity);
+            int chipFill = surface(0xD62A2E38, solid, cfg.keyOpacity);
+            int popupFill = surface(0xF5282C36, solid, -1);
+            // A light icon keeps contrast on the selected slate tab.
+            int selectedFill = solid ? 0xFF596275 : 0xD9596275;
+            int selectedText = 0xFFFFFFFF;
             int tabText = 0x9EFFFFFF;
 
             return new ColorOs17Palette(
@@ -178,13 +172,13 @@ public final class ColorOs17Palette {
                     enterFg,
                     0xF2FFFFFF,
                     0x9EFFFFFF,
-                    (solid ? 0.12f : 0.22f) * contourScale,
-                    (solid ? 0.02f : 0.032f) * contourScale,
-                    (solid ? 0.075f : 0.115f) * contourScale,
-                    (solid ? 0.025f : 0.055f) * contourScale,
-                    (solid ? 0.085f : 0.115f) * contourScale,
-                    (solid ? 0.03f : 0.055f) * contourScale,
-                    (solid ? 0.08f : 0.145f) * contourScale,
+                    (solid ? 0.15f : 0.22f) * contourScale,
+                    (solid ? 0.025f : 0.04f) * contourScale,
+                    (solid ? 0.105f : 0.125f) * contourScale,
+                    (solid ? 0.055f : 0.078f) * contourScale,
+                    (solid ? 0.110f : 0.130f) * contourScale,
+                    (solid ? 0.055f : 0.078f) * contourScale,
+                    (solid ? 0.08f : 0.10f) * contourScale,
                     0x2A000000,
                     cfg.version
             );
@@ -242,6 +236,11 @@ public final class ColorOs17Palette {
                     cfg.version
             );
         }
+    }
+
+    private static int surface(int color, boolean solid, int opacity) {
+        if (solid) return color | 0xFF000000;
+        return opacity < 0 ? color : (color & 0x00FFFFFF) | (percentToAlpha(opacity) << 24);
     }
 
     private static int percentToAlpha(int percent) {

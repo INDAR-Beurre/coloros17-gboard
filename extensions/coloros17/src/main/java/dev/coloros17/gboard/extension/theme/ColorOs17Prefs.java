@@ -80,8 +80,6 @@ public final class ColorOs17Prefs {
     public static final int DEFAULT_BLUR_RADIUS = 56;
     public static final int DEFAULT_PANEL_OPACITY_AUTO = -1;
     public static final int DEFAULT_KEY_OPACITY_AUTO = -1;
-    // The app paints behind the rounded corners, so the panel covers this much of its bottom edge.
-    // 20dp stays clear of the text in a bottom input bar.
     public static final int DEFAULT_PANEL_CORNER_DP = 28;
     public static final int DEFAULT_KEY_CORNER_DP = 11;
     public static final int DEFAULT_CONTOUR_INTENSITY = 80;

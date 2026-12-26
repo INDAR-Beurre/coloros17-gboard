@@ -1,9 +1,6 @@
 package dev.coloros17.gboard.extension.offline;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Future;
@@ -19,7 +16,7 @@ final class OfflineSpeechEngine {
         return t;
     });
     private static final Object LOCK = new Object();
-    private static boolean loaded;
+    private static final NativeLoader LIBRARY = new NativeLoader();
     private static File current;
     private static long handle;
     private static AtomicBoolean owner;
@@ -27,28 +24,30 @@ final class OfflineSpeechEngine {
 
     private OfflineSpeechEngine() {}
 
-    private static boolean supportsDotProduct() {
-        // Use the baseline build on mixed-core phones unless all reported cores qualify.
-        boolean found = false;
-        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/cpuinfo"))) {
-            for (String line; (line = reader.readLine()) != null;) {
-                if (!line.startsWith("Features")) continue;
-                if (!line.contains("asimddp") || !line.contains("asimdhp") || !line.contains("fphp")) return false;
-                found = true;
+    // Check the library before the factory commits to a local session.
+    static boolean ready() {
+        return LIBRARY.load(System::loadLibrary);
+    }
+
+    static final class NativeLoader {
+        private Boolean loaded;
+
+        synchronized boolean load(java.util.function.Consumer<String> loader) {
+            if (loaded != null) return loaded;
+            try {
+                loader.accept("coloros17_offline_v80");
+                loaded = true;
+            } catch (LinkageError | RuntimeException failure) {
+                loaded = false;
             }
-        } catch (IOException | SecurityException unavailable) {
-            return false;
+            return loaded;
         }
-        return found;
     }
 
     private static void open(File file) {
         if (handle != 0 && file.equals(current)) return;
         close();
-        if (!loaded) {
-            System.loadLibrary(supportsDotProduct() ? "coloros17_offline_v82" : "coloros17_offline_v80");
-            loaded = true;
-        }
+        if (!ready()) throw new IllegalStateException("Offline speech unavailable");
         int cores = Runtime.getRuntime().availableProcessors();
         handle = nativeOpen(file.getAbsolutePath(), Math.min(4, Math.max(1, cores - 1)));
         if (handle == 0) throw new IllegalStateException("Cannot load speech model");

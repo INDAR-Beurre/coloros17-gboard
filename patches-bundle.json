@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T16:00:00Z",
-  "description": "Restores the original ColorOS 17 smoked panel and translucent key treatment, with web inset, Rambler spacing and settings-change fixes retained. Light mode now uses a restrained icy-blue ColorOS palette across the panel, modifiers, toolbar pills, emoji selection and popups while keeping letter faces nearly white for readability. Rounded top corners remain enabled by default and the app shows through them. Top-row number hints remain on by default and can be hidden in ColorOS 17 settings.",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2026-12-26T16:25:13Z",
+  "description": "Stronger dark key glow, balanced spacing around Rambler controls and native keyboard insets for web fields. The blur and offline dictation paths now check device support before using optional features. If the ARM64 speech library cannot load, Gboard handles voice typing according to its settings and connectivity.",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.5.0/patches-1.5.0.mpp",
   "signature_download_url": "",
-  "version": "1.4.0"
+  "version": "1.5.0"
 }

@@ -16,6 +16,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     compileOnly("androidx.annotation:annotation:1.9.1")
     implementation(libs.hidden.api.bypass)
 }

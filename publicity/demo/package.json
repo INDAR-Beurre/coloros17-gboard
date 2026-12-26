@@ -1,0 +1,23 @@
+{
+  "name": "coloros17-gboard-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Code-only demo video for the ColorOS 17 Gboard patch",
+  "scripts": {
+    "studio": "remotion studio",
+    "typecheck": "tsc --noEmit",
+    "render": "./render.sh"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "6.0.0",
+    "@remotion/cli": "4.0.551",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

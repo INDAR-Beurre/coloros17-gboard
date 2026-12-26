@@ -45,7 +45,7 @@ public final class ColorOs17BlurController {
     private static final String TAG = "ColorOs17Blur";
     private static final int MAX_BLUR_FAILURES = 3;
 
-    private static final AtomicBoolean HIDDEN_API_READY = new AtomicBoolean();
+    private static final AtomicBoolean HIDDEN_API_ATTEMPTED = new AtomicBoolean();
     private static final AtomicInteger BLUR_FAILURES = new AtomicInteger();
 
     private View blurRoot;
@@ -112,10 +112,9 @@ public final class ColorOs17BlurController {
     }
 
     public static void ensureHiddenApiReady() {
-        if (HIDDEN_API_READY.get()) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !HIDDEN_API_ATTEMPTED.compareAndSet(false, true)) return;
         try {
             HiddenApiBypass.addHiddenApiExemptions("L");
-            HIDDEN_API_READY.set(true);
         } catch (Throwable failure) {
             Log.w(TAG, "HiddenApiBypass unavailable: " + failure.getClass().getSimpleName());
         }
@@ -136,8 +135,6 @@ public final class ColorOs17BlurController {
         if (w <= 0 || h <= 0) {
             return;
         }
-
-        ensureHiddenApiReady();
 
         // Check if jasonwu1994's Frosted Glass already owns the background blur layer.
         Drawable currentBg = keyboardRoot.getBackground();
@@ -173,19 +170,13 @@ public final class ColorOs17BlurController {
             boolean wantNav = join && inputView != null && inputView.getPaddingBottom() > 0;
             float bottomRadius = isDocked ? 0f : topRadius;
 
-            if (wantNav && wantBlur) {
-                navStripJoined = updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill);
-                if (navStripJoined && window != null) joinNavigation(window, Color.TRANSPARENT, !palette.dark);
-            } else {
-                clearNavigationStrip();
-                navStripJoined = false;
-                if (wantNav) {
-                    // Solid tier seamless nav tint matching panel fill
-                    updateSolidNavigationStrip(inputView, navigation);
-                }
-                if (join && window != null) joinNavigation(window, navigation, !palette.dark);
-                else restoreNavigation();
-            }
+            navStripJoined = wantNav && wantBlur
+                    && updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill);
+            if (!wantNav) clearNavigationStrip();
+            else if (!navStripJoined) updateSolidNavigationStrip(inputView, navigation);
+            if (join && window != null) {
+                joinNavigation(window, navStripJoined ? Color.TRANSPARENT : navigation, !palette.dark);
+            } else restoreNavigation();
             applyRootGlassBackground(keyboardRoot, wantBlur ? cfg.blurRadiusPx : 0,
                     topRadius, bottomRadius, palette.panelFill);
         } else {
@@ -322,7 +313,7 @@ public final class ColorOs17BlurController {
             ColorOs17Prefs.Config cfg,
             ColorOs17Palette palette,
             float density) {
-        boolean showTopGlow = cfg.contourEnabled && cfg.panelTopGlowEnabled && topRadius > 0
+        boolean showTopGlow = cfg.contourEnabled && cfg.panelTopGlowEnabled
                 && (palette.panelContourLineAlpha > 0.005f || palette.panelInnerGlowAlpha > 0.005f);
 
         if (!showTopGlow) {
@@ -572,6 +563,7 @@ public final class ColorOs17BlurController {
             View target, int radiusPx, float tl, float tr, float bl, float br) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || target == null) return null;
         try {
+            ensureHiddenApiReady();
             Method getViewRoot = View.class.getDeclaredMethod("getViewRootImpl");
             getViewRoot.setAccessible(true);
             Object viewRoot = getViewRoot.invoke(target);
