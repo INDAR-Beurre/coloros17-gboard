@@ -3,6 +3,7 @@ package dev.coloros17.gboard.extension.runtime;
 import android.content.Context;
 import android.os.Bundle;
 import android.graphics.drawable.Icon;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -80,6 +81,9 @@ public final class ColorOs17KeyboardRuntime {
 
     private ColorOs17KeyboardRuntime() {
     }
+
+    /** Larger than any key, so the Enter key is rounded all the way. */
+    private static final float PILL_RADIUS = 999f;
 
     public static void tintRambler(View view, int[] light, int[] dark) {
         try {
@@ -343,6 +347,7 @@ public final class ColorOs17KeyboardRuntime {
             if (inputView == null) return;
             SessionState state = getOrCreateSession(inputView);
             activeSessionRef = new WeakReference<>(state);
+            applyKeyDefaultsOnce(inputView.getContext());
             cancelPendingCleanup(state);
             state.hiding = false;
             state.structureDirty = true;
@@ -350,6 +355,23 @@ public final class ColorOs17KeyboardRuntime {
             applyIfReady(inputView, state);
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Turns off Gboard's separate emoji key once, which leaves the space bar more room; emoji stay
+     * on the comma key. Gboard puts a globe key in its place, so that goes too (holding or swiping the
+     * space bar still switches language). Both can be turned back on in Gboard's Preferences.
+     */
+    private static void applyKeyDefaultsOnce(Context context) {
+        SharedPreferences own = ColorOs17Prefs.prefs(context);
+        if (own == null || own.getBoolean("key_defaults_applied", false)) return;
+        context.createDeviceProtectedStorageContext()
+                .getSharedPreferences(context.getPackageName() + "_preferences", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("show_emoji_switch_key", false)
+                .putBoolean("show_language_switch_key", false)
+                .apply();
+        own.edit().putBoolean("key_defaults_applied", true).apply();
     }
 
     public static void onInputViewDetached(View inputView) {
@@ -1959,7 +1981,7 @@ public final class ColorOs17KeyboardRuntime {
             }
             action.updateStyle(
                     palette.enterAccent,
-                    radiusPx,
+                    PILL_RADIUS,
                     actionLineAlpha,
                     palette.dark,
                     palette.configVersion);
@@ -1987,7 +2009,7 @@ public final class ColorOs17KeyboardRuntime {
             }
             action.updateStyle(
                     palette.enterAccent,
-                    radiusPx,
+                    PILL_RADIUS,
                     actionLineAlpha,
                     palette.dark,
                     palette.configVersion);
@@ -2262,7 +2284,9 @@ public final class ColorOs17KeyboardRuntime {
         for (Map.Entry<TextView, Float> entry : state.labelOffsets.entrySet()) {
             TextView label = entry.getKey();
             boolean atSign = "@".contentEquals(label.getText());
-            float lift = atSign ? 0.04f : state.commaHasHint ? 0.16f : 0.38f;
+            // A dot sits lower than a comma. It has no hint above it, so it is centered on its own.
+            boolean period = ".".contentEquals(label.getText());
+            float lift = atSign ? 0.04f : period ? 0.42f : state.commaHasHint ? 0.16f : 0.38f;
             label.setTranslationY(entry.getValue() - label.getTextSize() * lift);
         }
     }

@@ -174,18 +174,19 @@ public final class CouiActionKeyDrawable extends Drawable {
         int w = right - left;
         int h = bottom - top;
         if (w <= 1 || h <= 1) return;
+        float radius = Math.min(cornerRadiusPx, Math.min(w, h) * 0.5f);
 
         int saved = canvas.save();
         try {
             canvas.translate(left, top);
             // STYLE_ACTION gives the Enter key its own sheen, as the original look had.
             CouiContourShaderEngine.drawHardwareOrCached(
-                    canvas, bitmapPaint, w, h, cornerRadiusPx, cornerRadiusPx, density,
+                    canvas, bitmapPaint, w, h, radius, radius, density,
                     CouiContourShaderEngine.STYLE_ACTION, accentColor,
                     lineAlpha, lineAlpha * 0.30f, dark, 0);
 
             if (neighborGlowProgress > 0.004f && neighborRadiusPx > 1f) {
-                ensureClipPath(w, h, cornerRadiusPx);
+                ensureClipPath(w, h, radius);
                 float lx = neighborLightX - left;
                 float ly = neighborLightY - top;
                 int rimAlpha = Math.round(neighborGlowProgress * (dark ? 71f : 46f));
@@ -204,7 +205,7 @@ public final class CouiActionKeyDrawable extends Drawable {
                     ? spotlightProgress
                     : Math.max(spotlightProgress, isPressed ? 0.55f : 0f);
             if (pressIntensity > 0.005f) {
-                ensureClipPath(w, h, cornerRadiusPx);
+                ensureClipPath(w, h, radius);
                 int washAlpha = Math.round(pressIntensity * 48f);
                 pressWashPaint.setColor(Color.argb(washAlpha, 255, 255, 255));
                 canvas.drawPath(clipPath, pressWashPaint);
