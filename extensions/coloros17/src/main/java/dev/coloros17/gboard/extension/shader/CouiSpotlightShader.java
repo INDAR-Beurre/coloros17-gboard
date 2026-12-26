@@ -73,7 +73,7 @@ public final class CouiSpotlightShader {
                 return;
             }
             // Software / pre-API 33 fallback radial spotlight
-            float alpha = Math.min(1f, progress * (dark ? 0.34f : 0.22f));
+            float alpha = Math.min(1f, progress * (dark ? 0.12f : 0.22f));
             Paint fallback = FALLBACK.position(hotspotX, hotspotY, radiusPx, tintColor, Math.round(255f * alpha));
             canvas.drawRect(0f, 0f, width, height, fallback);
         } catch (Throwable ignored) {
@@ -97,7 +97,8 @@ public final class CouiSpotlightShader {
         RuntimeShader shader = obtainShader();
         if (shader == null) return false;
         synchronized (LOCK) {
-            float intensity = progress * (dark ? 0.42f : 0.28f);
+            // White labels sit on this light in dark mode, so it has to stay well below them.
+            float intensity = progress * (dark ? 0.11f : 0.28f);
             shader.setFloatUniform("uLightPosRadiusInt", hotspotX, hotspotY, radiusPx, intensity);
             shader.setFloatUniform("uLightColorAndAmbient",
                     Color.red(tintColor) / 255f,

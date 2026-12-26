@@ -247,8 +247,7 @@ public final class CouiVectorIcons {
 
             if (filled) {
                 canvas.drawPath(path, fillPaint);
-                // Crisp subtle stroke matching the outline footprint so visual weight stays balanced
-                strokePaint.setStrokeWidth(0.6f * s);
+                // Same stroke as the outline, so the arrow keeps its size when it fills in
                 canvas.drawPath(path, strokePaint);
                 if (locked) {
                     // Bold rounded ColorOS Caps Lock bar beneath the arrow

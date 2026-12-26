@@ -35,7 +35,7 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
     private static final float PRESS = 0.098f;
     private static final float RELEASE = 0.215f;
     private static final float ELASTIC_RELEASE = 0.240f;
-    private static final float FADE = 0.210f;
+    private static final float FADE = 0.120f;
     private final List<View> lightSources = new ArrayList<>(4);
     private float durationScale = 1f;
     private boolean frameScheduled;
@@ -349,7 +349,7 @@ public final class DampedSpringEngine implements Choreographer.FrameCallback {
         frameScheduled = false;
         float dt = lastFrameNanos == 0L
                 ? (1f / 90f)
-                : Math.min(0.033f, Math.max(0.004f, (frameTimeNanos - lastFrameNanos) / 1_000_000_000f));
+                : Math.min(0.35f, Math.max(0.004f, (frameTimeNanos - lastFrameNanos) / 1_000_000_000f));
         dt = Math.min(0.25f, dt / durationScale);
         lastFrameNanos = frameTimeNanos;
         boolean moving = false;

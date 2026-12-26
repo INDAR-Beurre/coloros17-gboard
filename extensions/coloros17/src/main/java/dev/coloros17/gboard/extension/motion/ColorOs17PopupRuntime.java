@@ -106,12 +106,12 @@ public final class ColorOs17PopupRuntime {
                 popupView.setScaleX(0.92f);
                 popupView.setScaleY(0.92f);
                 popupView.setTranslationY(4f * density);
-                popupView.setAlpha(0.82f);
+                // Stay opaque: a fading bubble shows the keys and toolbar behind it.
+                popupView.setAlpha(1f);
                 popupView.animate()
                         .scaleX(1.0f)
                         .scaleY(1.0f)
                         .translationY(0f)
-                        .alpha(1.0f)
                         .setDuration(REVEAL_MS)
                         .setInterpolator(MINIMAL_POP_INTERPOLATOR)
                         .start();

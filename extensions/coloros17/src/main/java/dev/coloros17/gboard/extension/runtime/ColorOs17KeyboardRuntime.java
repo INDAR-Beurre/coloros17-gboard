@@ -67,6 +67,7 @@ public final class ColorOs17KeyboardRuntime {
     private static final int KIND_SPACE_KEY = 8;
     private static final int KIND_ACTION_KEY = 16;
     private static final int KIND_CIRCLE_PILL = 32;
+    private static final String KITCHEN_BUTTON_TAG = ".emoji-kitchen-browse-entry-point.item-ripple.on-surface";
     private static final int KIND_CHIP = 64;
     private static final int KIND_ACTION_FG = 128;
     private static final int KIND_HIDE_DECOR = 256;
@@ -488,7 +489,8 @@ public final class ColorOs17KeyboardRuntime {
         if (state.vto != vto) {
             detachPreDraw(state);
             ViewTreeObserver.OnPreDrawListener preDraw = () -> {
-                state.awaitingBarLayout = false;
+                boolean heldLastFrame = state.awaitingLayout;
+                state.awaitingLayout = false;
                 try {
                     if (!state.hiding) {
                         applyIfReady(inputView, state);
@@ -496,9 +498,10 @@ public final class ColorOs17KeyboardRuntime {
                 } catch (Throwable failure) {
                     logOnce("styling", failure);
                 }
-                // Padding set here only counts after the next layout pass. Skip this one frame, or
-                // Rambler's bar would show inset first and then jump to the edges.
-                return !state.awaitingBarLayout;
+                // Padding set here only counts after the next layout pass. Skip this one frame, or a
+                // new page and Rambler's bar would show with the old spacing first and then jump.
+                // Never hold two frames in a row: a frozen keyboard is worse than a small jump.
+                return heldLastFrame || !state.awaitingLayout;
             };
             ViewTreeObserver.OnGlobalLayoutListener globalLayout = () -> state.structureDirty = true;
             vto.addOnPreDrawListener(preDraw);
@@ -555,6 +558,16 @@ public final class ColorOs17KeyboardRuntime {
                     canaryStale = true;
                 }
             }
+        }
+        if (!canaryStale) {
+            // Gboard adds the Emoji Kitchen row above the list later, without a layout pass of the window.
+            View emojiList = state.emojiList != null ? state.emojiList.get() : null;
+            View kitchen = cachedRoot != null && emojiList != null && emojiList.isAttachedToWindow()
+                    ? cachedRoot.findViewWithTag(KITCHEN_BUTTON_TAG) : null;
+            canaryStale = kitchen != null && kitchen.isAttachedToWindow()
+                    && kitchen.getVisibility() == View.VISIBLE
+                    && kitchen.getWidth() > 0 && kitchen.getHeight() > 0
+                    && !(kitchen.getBackground() instanceof CouiGlassKeyDrawable);
         }
         if (!canaryStale && cfg.oppoIconsEnabled) {
             ImageView micCanary = state.micIconCanary != null ? state.micIconCanary.get() : null;
@@ -719,6 +732,8 @@ public final class ColorOs17KeyboardRuntime {
             return;
         }
 
+        if (clsName.endsWith(".EmojiPickerBodyRecyclerView")) state.emojiList = new WeakReference<>(view);
+
         int startIndex = state.targets.size();
         if (view instanceof ViewGroup group) {
             for (int i = 0, count = group.getChildCount(); i < count; i++) {
@@ -867,6 +882,7 @@ public final class ColorOs17KeyboardRuntime {
                 || tag.startsWith(".nav_back_key.")
                 || tag.equals(".writing-tools-back-button")
                 || tag.startsWith(".writing-tools-back-button.")
+                || tag.equals(KITCHEN_BUTTON_TAG)
                 || hasToken(tag, ".side-frame-button")) {
             return KIND_CIRCLE_PILL;
         }
@@ -1152,7 +1168,7 @@ public final class ColorOs17KeyboardRuntime {
                     claimedPillHosts.put(pillTarget, Boolean.TRUE);
                     clearToolbarNestedDrawables(pillTarget, t.tag, state);
                     applyGlassKey(pillTarget, CouiGlassKeyDrawable.ROLE_CIRCLE_PILL,
-                            Color.TRANSPARENT, palette.modifierActivatedFill,
+                            Color.TRANSPARENT, palette.selectedFill,
                             999f, circleLine, circleGlow, palette, density, state);
                     boolean active = pillTarget.isSelected() || pillTarget.isActivated()
                             || v.isSelected() || v.isActivated()
@@ -1163,7 +1179,7 @@ public final class ColorOs17KeyboardRuntime {
                             glass.setForceActivated(true);
                         }
                     }
-                    tintSelectableTabContent(pillTarget, palette.primaryText, palette.secondaryText, state);
+                    tintSelectableTabContent(pillTarget, palette.primaryText, palette.tabText, state);
                     break;
                 }
 
@@ -1171,9 +1187,9 @@ public final class ColorOs17KeyboardRuntime {
                     clearRedundantForeground(v, state);
                     float tabRadius = Math.max(keyRadiusPx, 14f * density);
                     applyGlassKey(v, CouiGlassKeyDrawable.ROLE_CHIP,
-                            palette.modifierKeyFill, palette.modifierActivatedFill,
+                            palette.modifierKeyFill, palette.selectedFill,
                             tabRadius, keyLine * 0.95f, keyGlow * 0.90f, palette, density, state);
-                    tintSelectableTabContent(v, palette.primaryText, palette.secondaryText, state);
+                    tintSelectableTabContent(v, palette.primaryText, palette.tabText, state);
                     if (cfg.oppoIconsEnabled) {
                         applyOppoIconsInScope(v, iconColor, true, false, lettersUppercase, density, state);
                     }
@@ -1213,6 +1229,7 @@ public final class ColorOs17KeyboardRuntime {
         int padTop = Math.max(orig.top, Math.round(7f * density));
         if (root.getPaddingTop() != padTop) {
             root.setPadding(orig.left, padTop, orig.right, orig.bottom);
+            state.awaitingLayout = true;
         }
     }
 
@@ -1360,7 +1377,7 @@ public final class ColorOs17KeyboardRuntime {
                 own.top + top - headerOriginal.top,
                 own.right + right - headerOriginal.right,
                 own.bottom + bottom - headerOriginal.bottom);
-        if (moved && header.isLayoutRequested()) state.awaitingBarLayout = true;
+        if (moved && header.isLayoutRequested()) state.awaitingLayout = true;
     }
 
     private static void restoreHostPadding(SessionState state) {
@@ -1452,6 +1469,7 @@ public final class ColorOs17KeyboardRuntime {
         if (header.getPaddingTop() != padTop || header.getPaddingBottom() != padBot
                 || header.getPaddingLeft() != padH || header.getPaddingRight() != padR) {
             header.setPadding(padH, padTop, padR, padBot);
+            state.awaitingLayout = true;
         }
         if (header instanceof ViewGroup vg) {
             vg.setClipToPadding(false);
@@ -1479,6 +1497,7 @@ public final class ColorOs17KeyboardRuntime {
             int padR = orig.right + extraSidePx;
             if (body.getPaddingLeft() != padL || body.getPaddingRight() != padR || body.getPaddingTop() != orig.top) {
                 body.setPadding(padL, orig.top, padR, orig.bottom);
+                state.awaitingLayout = true;
             }
         }
     }
@@ -2471,6 +2490,8 @@ public final class ColorOs17KeyboardRuntime {
         img.clearColorFilter();
         img.setImageTintList(null);
         img.setImageDrawable(replacement);
+        // Its box still has the size of Gboard's icon until the next layout.
+        if (img.isLayoutRequested()) state.awaitingLayout = true;
         return true;
     }
 
@@ -2927,6 +2948,7 @@ public final class ColorOs17KeyboardRuntime {
         state.micIconCanary = null;
         state.entryIconCanary = null;
         state.shiftIconCanary = null;
+        state.emojiList = null;
         state.actionIconCanary = null;
         state.letterCaseCanary = null;
         state.appliedLettersUppercase = false;
@@ -3021,6 +3043,7 @@ public final class ColorOs17KeyboardRuntime {
         WeakReference<ImageView> micIconCanary;
         WeakReference<ImageView> entryIconCanary;
         WeakReference<ImageView> shiftIconCanary;
+        WeakReference<View> emojiList;
         WeakReference<ImageView> actionIconCanary;
         WeakReference<TextView> letterCaseCanary;
 
@@ -3029,7 +3052,7 @@ public final class ColorOs17KeyboardRuntime {
         final VoiceStyles voiceStyles = new VoiceStyles();
         boolean barRightAligned;
         boolean ramblerActive;
-        boolean awaitingBarLayout;
+        boolean awaitingLayout;
         WeakReference<View> lightBarHost;
         WeakReference<View> ramblerConfirmSlot;
         WeakReference<View> paddedHost;

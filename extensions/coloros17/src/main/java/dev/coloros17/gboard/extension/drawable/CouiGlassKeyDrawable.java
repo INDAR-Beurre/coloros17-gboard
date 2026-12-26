@@ -305,7 +305,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
                     : Math.max(spotlightProgress, isPressed ? 0.48f : 0f);
             if (pressIntensity > 0.005f) {
                 ensureClipPath(w, h, effRadius);
-                int washAlpha = Math.round(pressIntensity * (dark ? 40f : 20f));
+                int washAlpha = Math.round(pressIntensity * (dark ? 26f : 20f));
                 pressWashPaint.setColor(dark
                         ? Color.argb(washAlpha, 255, 255, 255)
                         : Color.argb(washAlpha, 0, 0, 0));
