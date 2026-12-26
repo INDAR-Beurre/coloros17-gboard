@@ -2,25 +2,42 @@ package dev.coloros17.gboard.extension.settings;
 
 import static dev.coloros17.gboard.extension.theme.Spacing.*;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowInsetsController;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -30,8 +47,15 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
 import dev.coloros17.gboard.extension.drawable.CouiGlassKeyDrawable;
 import dev.coloros17.gboard.extension.drawable.CouiVectorIcons;
+import dev.coloros17.gboard.extension.glass.GlassPictures;
 import dev.coloros17.gboard.extension.motion.OplusHaptics;
 import dev.coloros17.gboard.extension.offline.OfflineSettings;
 import dev.coloros17.gboard.extension.theme.ColorOs17Palette;
@@ -40,17 +64,33 @@ import dev.coloros17.gboard.extension.theme.CouiTypefaceLoader;
 import dev.coloros17.gboard.extension.theme.HctColorUtil;
 
 /**
- * Live customization screen for ColorOS 17 Gboard settings, styled with ColorOS 17 grouped cards,
- * floating glass header controls, Monet-tinted switches/sliders, and an inline keyboard test field.
+ * Unified "UI & Patches" Settings hub for Gboard with a 3-way keyboard UI switcher
+ * (Default Gboard UI, ColorOS 17 UI, Liquid Glass) and structured sub-settings pages
+ * covering visual styling, Rambler voice typing, offline speech packs, clipboard, and patches.
  */
 public final class ColorOs17SettingsActivity extends Activity {
-    private OfflineSettings offlineSettings;
+    private static final int PAGE_HOME = 0;
+    private static final int PAGE_LIQUID_GLASS = 1;
+    private static final int PAGE_COLOROS = 2;
+    private static final int PAGE_COLORS = 3;
+    private static final int PAGE_LAYOUT = 4;
+    private static final int PAGE_MOTION = 5;
+    private static final int PAGE_VOICE = 6;
 
-    @Override
-    protected void onActivityResult(int request, int result, android.content.Intent data) {
-        super.onActivityResult(request, result, data);
-        if (offlineSettings != null) offlineSettings.onActivityResult(request, result, data);
-    }
+    private static final String STATE_PAGE = "ui_patches_page";
+    private static final int PICK_GLASS_PHOTO = 0x4718;
+
+    private static final String PATCHES_ACTIVITY =
+            "dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsActivity";
+    private static final String PATCHES_NAV_EXTRA =
+            "dev.jason.gboardpatches.extension.extra.PATCHES_NAVIGATION_PATH";
+    private static final String FEATURE_AI_VOICE_GROUP =
+            "dev.jason.gboardpatches.extension.keyboard.GboardAiVoiceSettingsGroupFeature";
+    private static final String FEATURE_ADVANCED_VOICE =
+            "dev.jason.gboardpatches.extension.advancedvoice.GboardAdvancedVoiceSettingsFeature";
+    private static final String FEATURE_CLIPBOARD =
+            "dev.jason.gboardpatches.extension.clipboard.GboardClipboardSettingsFeature";
+
     private static final int[] CUSTOM_SWATCHES = {
             0xFFFF2E93, // Rose Pink
             0xFF0080FF, // ColorOS Blue
@@ -60,6 +100,14 @@ public final class ColorOs17SettingsActivity extends Activity {
             0xFFFF453A  // Crimson Coral
     };
 
+    private final Map<String, Bitmap> previewCache = new HashMap<>();
+
+    private OfflineSettings offlineSettings;
+    private int currentPage = PAGE_HOME;
+    private boolean importingPhoto;
+    private Object backInvokedCallback;
+    private boolean backCallbackRegistered;
+
     private float density;
     private boolean uiDark;
     private int accentColor;
@@ -68,32 +116,157 @@ public final class ColorOs17SettingsActivity extends Activity {
     private Typeface fontSemiBold;
 
     private LinearLayout rootLayout;
+    private ScrollView scrollView;
     private LinearLayout contentColumn;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            currentPage = savedInstanceState.getInt(STATE_PAGE, PAGE_HOME);
+        }
         density = getResources().getDisplayMetrics().density;
         fontRegular = CouiTypefaceLoader.getKeyTypeface();
         fontMedium = CouiTypefaceLoader.getUiMedium();
         fontSemiBold = CouiTypefaceLoader.getUiSemiBold();
-        buildUi();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback = (OnBackInvokedCallback) () -> {
+                if (currentPage != PAGE_HOME) {
+                    navigateTo(PAGE_HOME);
+                } else {
+                    finish();
+                }
+            };
+        }
+        buildUi(0);
     }
 
-    private void buildUi() {
+    @Override
+    protected void onDestroy() {
+        syncBackCallback(false);
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_PAGE, currentPage);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (currentPage == PAGE_HOME && contentColumn != null) {
+            rebuildUi(true);
+        }
+    }
+
+    @SuppressLint("GestureBackNavigation")
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        if (currentPage != PAGE_HOME) {
+            navigateTo(PAGE_HOME);
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    private void syncBackCallback(boolean intercept) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !(backInvokedCallback instanceof OnBackInvokedCallback cb)) {
+            return;
+        }
+        try {
+            if (intercept && !backCallbackRegistered) {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+                backCallbackRegistered = true;
+            } else if (!intercept && backCallbackRegistered) {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(cb);
+                backCallbackRegistered = false;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK_GLASS_PHOTO) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                importGlassPhoto(data.getData());
+            }
+            return;
+        }
+        if (offlineSettings != null) {
+            offlineSettings.onActivityResult(request, result, data);
+        }
+    }
+
+    private void importGlassPhoto(Uri uri) {
+        if (importingPhoto) return;
+        importingPhoto = true;
+        Toast.makeText(this, "Preparing photo…", Toast.LENGTH_SHORT).show();
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            try {
+                GlassPictures.importPhoto(app, uri);
+                SharedPreferences sp = ColorOs17Prefs.prefs(app);
+                if (sp != null) {
+                    sp.edit()
+                            .putInt(ColorOs17Prefs.KEY_UI_STYLE, ColorOs17Prefs.UI_GLASS)
+                            .putBoolean(ColorOs17Prefs.KEY_ENABLED, true)
+                            .apply();
+                }
+                ColorOs17Prefs.notifyChanged();
+                runOnUiThread(() -> {
+                    importingPhoto = false;
+                    previewCache.remove("photo");
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(this, "Liquid Glass photo updated", Toast.LENGTH_SHORT).show();
+                        rebuildUi(true);
+                    }
+                });
+            } catch (IOException | RuntimeException e) {
+                runOnUiThread(() -> {
+                    importingPhoto = false;
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(this, "Could not load that image", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        }, "GlassPhotoImport").start();
+    }
+
+    private void navigateTo(int page) {
+        currentPage = page;
+        buildUi(0);
+    }
+
+    private void rebuildUi(boolean preserveScroll) {
+        int scrollY = preserveScroll && scrollView != null ? scrollView.getScrollY() : 0;
+        buildUi(scrollY);
+    }
+
+    private void buildUi(int restoreScrollY) {
         ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(this);
         ColorOs17Palette palette = ColorOs17Palette.resolve(this, cfg);
-        uiDark = palette.dark;
-        accentColor = palette.enterAccent;
+        boolean systemDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        uiDark = cfg.uiStyle() == ColorOs17Prefs.UI_COLOROS ? palette.dark : systemDark;
+        accentColor = cfg.uiStyle() == ColorOs17Prefs.UI_GBOARD
+                ? (uiDark ? HctColorUtil.COUI_BLUE_DARK : HctColorUtil.COUI_BLUE_LIGHT)
+                : palette.enterAccent;
 
-        int pageBg = uiDark ? 0xFF000000 : 0xFFF0F1F2;
-        int primaryText = uiDark ? 0xE6FFFFFF : 0xE6000000;
+        int pageBg = uiDark ? 0xFF000000 : 0xFFF2F3F6;
+        int primaryText = uiDark ? 0xF2FFFFFF : 0xEB000000;
 
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setBackgroundColor(pageBg);
         rootLayout.setFitsSystemWindows(true);
 
+        // Top bar
         LinearLayout topBarWrap = new LinearLayout(this);
         topBarWrap.setOrientation(LinearLayout.VERTICAL);
         topBarWrap.setPadding(dp(INSET), dp(SMALL), dp(INSET), dp(SMALL));
@@ -102,12 +275,11 @@ public final class ColorOs17SettingsActivity extends Activity {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
 
-        // Floating circular glass back button
         FrameLayout backBtn = new FrameLayout(this);
         CouiGlassKeyDrawable backGlass = new CouiGlassKeyDrawable(
                 null, CouiGlassKeyDrawable.ROLE_CIRCLE_PILL, density, null, null, false);
         backGlass.updateStyle(
-                uiDark ? 0xFF202022 : 0xF0FFFFFF,
+                uiDark ? 0xFF1F1F23 : 0xF5FFFFFF,
                 uiDark ? 0xFF2D2D31 : 0xFFE6E8EC,
                 999f,
                 uiDark ? 0.115f : 0.62f,
@@ -122,102 +294,488 @@ public final class ColorOs17SettingsActivity extends Activity {
         backBtn.addView(backIcon, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         backBtn.setContentDescription("Back");
-        backBtn.setOnClickListener(v -> finish());
+        backBtn.setOnClickListener(v -> {
+            if (currentPage != PAGE_HOME) navigateTo(PAGE_HOME);
+            else finish();
+        });
         topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(TARGET), dp(TARGET)));
 
         TextView title = new TextView(this);
-        title.setText("ColorOS 17 UI");
+        title.setText(pageTitle(currentPage));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
         title.setTextColor(primaryText);
-        title.setTypeface(fontMedium);
+        title.setTypeface(fontSemiBold);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         titleLp.setMarginStart(dp(MEDIUM));
         topBar.addView(title, titleLp);
 
-        TextView resetBtn = new TextView(this);
-        resetBtn.setText("Reset");
-        resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        resetBtn.setTypeface(fontMedium);
-        resetBtn.setTextColor(primaryText);
-        resetBtn.setGravity(Gravity.CENTER);
-        resetBtn.setMinWidth(dp(82));
-        resetBtn.setPadding(dp(INSET), 0, dp(INSET), 0);
-        CouiGlassKeyDrawable resetGlass = new CouiGlassKeyDrawable(
-                null, CouiGlassKeyDrawable.ROLE_CHIP, density, null, null, false);
-        resetGlass.updateStyle(
-                uiDark ? 0xFF202022 : 0xF0FFFFFF,
-                uiDark ? 0xFF2D2D31 : 0xFFE6E8EC,
-                dp(LARGE),
-                uiDark ? 0.115f : 0.58f,
-                uiDark ? 0.055f : 0.10f,
-                uiDark,
-                uiDark ? 0x26000000 : 0x12000000,
-                cfg.version);
-        resetBtn.setBackground(resetGlass);
-        resetBtn.setOnClickListener(v -> {
-            ColorOs17Prefs.resetDefaults(this);
-            Toast.makeText(this, "ColorOS 17 UI reset to defaults", Toast.LENGTH_SHORT).show();
-            rebuildUi();
-        });
-        topBar.addView(resetBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(TARGET)));
+        if (currentPage == PAGE_HOME) {
+            TextView resetBtn = new TextView(this);
+            resetBtn.setText("Reset");
+            resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            resetBtn.setTypeface(fontMedium);
+            resetBtn.setTextColor(primaryText);
+            resetBtn.setGravity(Gravity.CENTER);
+            resetBtn.setMinWidth(dp(78));
+            resetBtn.setPadding(dp(INSET), 0, dp(INSET), 0);
+            CouiGlassKeyDrawable resetGlass = new CouiGlassKeyDrawable(
+                    null, CouiGlassKeyDrawable.ROLE_CHIP, density, null, null, false);
+            resetGlass.updateStyle(
+                    uiDark ? 0xFF1F1F23 : 0xF5FFFFFF,
+                    uiDark ? 0xFF2D2D31 : 0xFFE6E8EC,
+                    dp(LARGE),
+                    uiDark ? 0.115f : 0.58f,
+                    uiDark ? 0.055f : 0.10f,
+                    uiDark,
+                    uiDark ? 0x26000000 : 0x12000000,
+                    cfg.version);
+            resetBtn.setBackground(resetGlass);
+            resetBtn.setOnClickListener(v -> confirmReset());
+            topBar.addView(resetBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(TARGET)));
+        }
+
         topBarWrap.addView(topBar);
         rootLayout.addView(topBarWrap);
 
-        // Scrollable Settings list
-        ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
+        scrollView = new ScrollView(this);
+        scrollView.setVerticalScrollBarEnabled(false);
+        scrollView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
 
         contentColumn = new LinearLayout(this);
         contentColumn.setOrientation(LinearLayout.VERTICAL);
         contentColumn.setPadding(dp(INSET), dp(6), dp(INSET), dp(TARGET));
-        scroll.addView(contentColumn, new ViewGroup.LayoutParams(
+        scrollView.addView(contentColumn, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        rootLayout.addView(scroll, new LinearLayout.LayoutParams(
+        rootLayout.addView(scrollView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        populateSections(cfg);
+        offlineSettings = null;
+        populateCurrentPage(cfg);
 
         setContentView(rootLayout);
         configureSystemBars(pageBg, !uiDark);
+        syncBackCallback(currentPage != PAGE_HOME);
+        if (restoreScrollY > 0) {
+            scrollView.post(() -> scrollView.scrollTo(0, restoreScrollY));
+        }
     }
 
-    private void rebuildUi() {
-        buildUi();
+    private String pageTitle(int page) {
+        switch (page) {
+            case PAGE_LIQUID_GLASS: return "Liquid Glass";
+            case PAGE_COLOROS: return "ColorOS 17 UI";
+            case PAGE_COLORS: return "Colors & Rambler";
+            case PAGE_LAYOUT: return "Keys, Font & Layout";
+            case PAGE_MOTION: return "Motion & Haptics";
+            case PAGE_VOICE: return "Voice & Rambler";
+            case PAGE_HOME:
+            default: return "UI & Patches";
+        }
     }
 
-    private void populateSections(ColorOs17Prefs.Config cfg) {
+    private void confirmReset() {
+        new AlertDialog.Builder(this)
+                .setTitle("Reset settings?")
+                .setMessage("Restore the keyboard UI, glass options, colors, and motion settings to their defaults.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset", (d, w) -> {
+                    ColorOs17Prefs.resetDefaults(this);
+                    Toast.makeText(this, "Settings reset to defaults", Toast.LENGTH_SHORT).show();
+                    rebuildUi(false);
+                })
+                .show();
+    }
+
+    private void populateCurrentPage(ColorOs17Prefs.Config cfg) {
         contentColumn.removeAllViews();
+        switch (currentPage) {
+            case PAGE_LIQUID_GLASS:
+                populateLiquidGlassPage(cfg);
+                break;
+            case PAGE_COLOROS:
+                populateColorOsPage(cfg);
+                break;
+            case PAGE_COLORS:
+                populateColorsPage(cfg);
+                break;
+            case PAGE_LAYOUT:
+                populateLayoutPage(cfg);
+                break;
+            case PAGE_MOTION:
+                populateMotionPage(cfg);
+                break;
+            case PAGE_VOICE:
+                populateVoicePage();
+                break;
+            case PAGE_HOME:
+            default:
+                populateHomePage(cfg);
+                break;
+        }
+    }
 
-        // Inline text field for testing live keyboard changes
-        EditText testInput = new EditText(this);
-        testInput.setHint("Try the keyboard");
-        testInput.setHintTextColor(uiDark ? 0x66FFFFFF : 0x66000000);
-        testInput.setTextColor(uiDark ? 0xE6FFFFFF : 0xE6000000);
-        testInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        testInput.setTypeface(fontRegular);
-        testInput.setSingleLine(true);
-        testInput.setMinHeight(dp(TARGET));
-        testInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        testInput.setPadding(dp(INSET), dp(MEDIUM), dp(INSET), dp(MEDIUM));
-        testInput.setBackground(makeSquircle(uiDark ? 0xFF1A1A1A : 0xFFFFFFFF, dp(LARGE)));
-        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        inputLp.bottomMargin = 0;
-        contentColumn.addView(testInput, inputLp);
+    // ---------------------------------------------------------------- Home page
 
-        addSectionHeader("Offline Rambler");
-        offlineSettings = new OfflineSettings(this, addGroupCard(), uiDark,
-                uiDark ? 0xff9bc5ff : 0xff1854a3);
+    private void populateHomePage(ColorOs17Prefs.Config cfg) {
+        addTryKeyboardField();
 
-        // 1. Appearance & Mode
+        // 1. Big 3-way Keyboard UI selector (exact requested order)
+        addSectionHeader("Keyboard UI");
+        LinearLayout uiCard = addGroupCard();
+        int style = cfg.uiStyle();
+
+        addUiOptionRow(uiCard,
+                ColorOs17Prefs.UI_GBOARD,
+                style == ColorOs17Prefs.UI_GBOARD,
+                "Default Gboard UI",
+                "Stock Google keyboard look. Rambler and patches stay on.",
+                0xFF5F6368, 0xFF9AA0A6, "G");
+        addDivider(uiCard);
+        addUiOptionRow(uiCard,
+                ColorOs17Prefs.UI_COLOROS,
+                style == ColorOs17Prefs.UI_COLOROS,
+                "ColorOS 17 UI",
+                "Frosted backdrop blur, contour glow, and OPPO style.",
+                0xFF1E7BFF, 0xFF5AB0FF, "17");
+        addDivider(uiCard);
+        addUiOptionRow(uiCard,
+                ColorOs17Prefs.UI_GLASS,
+                style == ColorOs17Prefs.UI_GLASS,
+                "Liquid Glass",
+                "Refractive glass keys for all languages with Rambler.",
+                0xFF7B4BFF, 0xFF2FE3C2, "LG");
+
+        // 2. Big visual & behavior sub-settings
+        addSectionHeader("Customize");
+        LinearLayout customCard = addGroupCard();
+
+        addBigSubSettingRow(customCard,
+                "Liquid Glass",
+                liquidGlassSummary(cfg),
+                0xFF7B4BFF, 0xFF2FE3C2, "LG",
+                style == ColorOs17Prefs.UI_GLASS ? "Active" : null,
+                () -> navigateTo(PAGE_LIQUID_GLASS));
+        addDivider(customCard);
+        addBigSubSettingRow(customCard,
+                "ColorOS 17 Appearance",
+                colorOsSummary(cfg),
+                0xFF1E7BFF, 0xFF42A5FF, "OS",
+                style == ColorOs17Prefs.UI_COLOROS ? "Active" : null,
+                () -> navigateTo(PAGE_COLOROS));
+        addDivider(customCard);
+        addBigSubSettingRow(customCard,
+                "Colors & Rambler Bar",
+                colorsSummary(cfg),
+                0xFFFF4D8D, 0xFFFF9A4A, "CLR",
+                null,
+                () -> navigateTo(PAGE_COLORS));
+        addDivider(customCard);
+        addBigSubSettingRow(customCard,
+                "Keys, Font & Layout",
+                layoutSummary(cfg),
+                0xFF5865F2, 0xFF8B95FF, "Aa",
+                null,
+                () -> navigateTo(PAGE_LAYOUT));
+        addDivider(customCard);
+        addBigSubSettingRow(customCard,
+                "Motion, Popups & Haptics",
+                motionSummary(cfg),
+                0xFF0FA583, 0xFF39D9A9, "FX",
+                null,
+                () -> navigateTo(PAGE_MOTION));
+
+        // 3. Big Voice, Clipboard & Patches sub-settings
+        addSectionHeader("Voice & Patches");
+        LinearLayout patchesCard = addGroupCard();
+
+        addBigSubSettingRow(patchesCard,
+                "Voice Typing & Rambler",
+                voiceSummary(),
+                0xFF0080FF, 0xFF38C9FF, "MIC",
+                null,
+                () -> navigateTo(PAGE_VOICE));
+
+        if (hasGboardPatchesSettings()) {
+            addDivider(patchesCard);
+            addBigSubSettingRow(patchesCard,
+                    "Clipboard Enhancements",
+                    "Retention time, item count, preview lines, character limit.",
+                    0xFFFF8A00, 0xFFFFB84D, "CLP",
+                    null,
+                    () -> launchGboardPatches(FEATURE_CLIPBOARD));
+            addDivider(patchesCard);
+            addBigSubSettingRow(patchesCard,
+                    "All Extra Patches & Backup",
+                    "Advanced voice options, language models, tools, backup & about.",
+                    0xFF6366F1, 0xFFA855F7, "ALL",
+                    null,
+                    () -> launchGboardPatches());
+        }
+    }
+
+    // ---------------------------------------------------------------- Liquid Glass page
+
+    private void populateLiquidGlassPage(ColorOs17Prefs.Config cfg) {
+        addTryKeyboardField();
+
+        if (cfg.uiStyle() != ColorOs17Prefs.UI_GLASS) {
+            addQuickSwitchBanner(
+                    "Liquid Glass is not active yet",
+                    "Turn on Liquid Glass to see refraction on every key.",
+                    "Use Liquid Glass",
+                    () -> setUiStyle(ColorOs17Prefs.UI_GLASS));
+        }
+
+        SharedPreferences sp = ColorOs17Prefs.prefs(this);
+        int selectedPicture = sp == null ? GlassPictures.AURORA
+                : GlassPictures.resolve(sp, sp.getInt(ColorOs17Prefs.KEY_GLASS_PICTURE, GlassPictures.AURORA));
+        boolean hasPhoto = sp != null && sp.getInt(ColorOs17Prefs.KEY_GLASS_PHOTO_STAMP, 0) > 0;
+        int photoStamp = sp == null ? 0 : sp.getInt(ColorOs17Prefs.KEY_GLASS_PHOTO_STAMP, 0);
+
+        addSectionHeader("Background picture");
+        LinearLayout picCard = addGroupCard();
+        addGlassPictureGrid(picCard, selectedPicture, hasPhoto, photoStamp);
+        addDivider(picCard);
+        addActionRow(picCard,
+                hasPhoto ? "Choose a different photo" : "Choose a photo from your device",
+                "Uses any wallpaper or picture behind the glass keys.",
+                this::openPhotoPicker);
+
+        addSectionHeader("Glass optics");
+        LinearLayout opticsCard = addGroupCard();
+        int bendPct = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_BEND
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_BEND, ColorOs17Prefs.DEFAULT_GLASS_BEND), 0, 200);
+        int frostPct = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_FROST
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_FROST, ColorOs17Prefs.DEFAULT_GLASS_FROST), 0, 100);
+        int shinePct = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_SHINE
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_SHINE, ColorOs17Prefs.DEFAULT_GLASS_SHINE), 0, 200);
+        int inkMode = sp == null ? ColorOs17Prefs.INK_AUTO
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_INK, ColorOs17Prefs.INK_AUTO),
+                        ColorOs17Prefs.INK_AUTO, ColorOs17Prefs.INK_BLACK);
+
+        addSliderRow(opticsCard, "Refraction bend", 0, 200, bendPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_BEND, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Glass frost", 0, 100, frostPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_FROST, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Edge shine", 0, 200, shinePct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_SHINE, val, false));
+        addDivider(opticsCard);
+        addSegmentRow(opticsCard, "Key text color",
+                new String[]{"Auto", "White", "Black"},
+                inkMode,
+                idx -> saveInt(ColorOs17Prefs.KEY_GLASS_INK, idx, false));
+
+        addSectionHeader("Quality & shape");
+        LinearLayout shapeCard = addGroupCard();
+        addSegmentRow(shapeCard, "Effects quality",
+                new String[]{"Full", "Balanced", "Solid"},
+                cfg.visualTier,
+                idx -> saveInt(ColorOs17Prefs.KEY_VISUAL_TIER, idx, false));
+        addDivider(shapeCard);
+        addSliderRow(shapeCard, "Key corner radius", 4, 18, cfg.keyCornerDp, "dp",
+                val -> saveInt(ColorOs17Prefs.KEY_KEY_CORNER_DP, val, false));
+        addDivider(shapeCard);
+        addSliderRow(shapeCard, "Panel top corner radius", 0, 36, cfg.panelCornerDp, "dp",
+                val -> saveInt(ColorOs17Prefs.KEY_PANEL_CORNER_DP, val, false));
+        addDivider(shapeCard);
+        addSwitchRow(shapeCard, "Seamless navigation bar",
+                "Extend the picture behind the navigation bar.",
+                cfg.seamlessNavBar, v -> saveBool(ColorOs17Prefs.KEY_SEAMLESS_NAV, v, false));
+    }
+
+    private void addGlassPictureGrid(LinearLayout card, int selectedPicture, boolean hasPhoto, int photoStamp) {
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(dp(MEDIUM), dp(MEDIUM), dp(MEDIUM), dp(MEDIUM));
+
+        int totalItems = GlassPictures.NAMES.length + 1; // 6 scenes + Your photo
+        for (int i = 0; i < totalItems; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rowLp.topMargin = dp(10);
+
+            row.addView(buildPictureTile(i, selectedPicture, hasPhoto, photoStamp), tileParams(true));
+            if (i + 1 < totalItems) {
+                row.addView(buildPictureTile(i + 1, selectedPicture, hasPhoto, photoStamp), tileParams(false));
+            } else {
+                row.addView(new View(this), tileParams(false));
+            }
+            grid.addView(row, rowLp);
+        }
+        card.addView(grid);
+    }
+
+    private LinearLayout.LayoutParams tileParams(boolean start) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(96), 1f);
+        if (start) lp.setMarginEnd(dp(5));
+        else lp.setMarginStart(dp(5));
+        return lp;
+    }
+
+    private View buildPictureTile(int index, int selectedPicture, boolean hasPhoto, int photoStamp) {
+        boolean isPhotoTile = index == GlassPictures.NAMES.length;
+        int pictureId = isPhotoTile ? GlassPictures.PHOTO : index;
+        boolean selected = selectedPicture == pictureId;
+        String label = isPhotoTile ? "Your photo" : GlassPictures.NAMES[index];
+
+        FrameLayout tile = new FrameLayout(this);
+        tile.setClipToOutline(true);
+        tile.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
+            }
+        });
+
+        ImageView preview = new ImageView(this);
+        preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        if (isPhotoTile && !hasPhoto) {
+            GradientDrawable emptyBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    uiDark ? new int[]{0xFF232530, 0xFF171820} : new int[]{0xFFE6EAF2, 0xFFD9E1EE});
+            preview.setBackground(emptyBg);
+        } else {
+            String cacheKey = isPhotoTile ? ("photo_" + photoStamp) : ("scene_" + index);
+            Bitmap bmp = previewCache.get(cacheKey);
+            if (bmp == null) {
+                bmp = Bitmap.createBitmap(180, 108, Bitmap.Config.ARGB_8888);
+                GlassPictures.paint(this, pictureId, bmp);
+                previewCache.put(cacheKey, bmp);
+            }
+            preview.setImageDrawable(new BitmapDrawable(getResources(), bmp));
+        }
+        tile.addView(preview, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Simulated mini glass key pills in the preview
+        if (!isPhotoTile || hasPhoto) {
+            LinearLayout keyRow = new LinearLayout(this);
+            keyRow.setOrientation(LinearLayout.HORIZONTAL);
+            keyRow.setGravity(Gravity.CENTER);
+            keyRow.setPadding(dp(12), dp(14), dp(12), dp(28));
+            for (int k = 0; k < 3; k++) {
+                View pill = new View(this);
+                GradientDrawable gd = new GradientDrawable();
+                gd.setShape(GradientDrawable.RECTANGLE);
+                gd.setCornerRadius(dp(7));
+                gd.setColor(0x38FFFFFF);
+                gd.setStroke(Math.max(1, dp(0.9f)), 0x99FFFFFF);
+                LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(24), 1f);
+                if (k > 0) plp.setMarginStart(dp(5));
+                keyRow.addView(pill, plp);
+            }
+            tile.addView(keyRow, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        // Bottom caption scrim (only over real artwork/photo, never over empty photo placeholder)
+        if (!isPhotoTile || hasPhoto) {
+            GradientDrawable scrim = new GradientDrawable(
+                    GradientDrawable.Orientation.BOTTOM_TOP,
+                    new int[]{0xAA000000, 0x00000000});
+            View scrimView = new View(this);
+            scrimView.setBackground(scrim);
+            FrameLayout.LayoutParams scrimLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+            scrimLp.gravity = Gravity.BOTTOM;
+            tile.addView(scrimView, scrimLp);
+
+            TextView nameView = new TextView(this);
+            nameView.setText(selected ? label + "  ✓" : label);
+            nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            nameView.setTypeface(fontSemiBold);
+            nameView.setTextColor(0xFFFFFFFF);
+            nameView.setPadding(dp(10), 0, dp(10), dp(7));
+            FrameLayout.LayoutParams nameLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nameLp.gravity = Gravity.BOTTOM;
+            tile.addView(nameView, nameLp);
+        } else {
+            LinearLayout placeholder = new LinearLayout(this);
+            placeholder.setOrientation(LinearLayout.VERTICAL);
+            placeholder.setGravity(Gravity.CENTER);
+            TextView plus = new TextView(this);
+            plus.setText("+");
+            plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
+            plus.setTypeface(fontMedium);
+            plus.setTextColor(accentColor);
+            placeholder.addView(plus);
+
+            TextView nameView = new TextView(this);
+            nameView.setText(label);
+            nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            nameView.setTypeface(fontSemiBold);
+            nameView.setTextColor(uiDark ? 0xCCFFFFFF : 0xB8000000);
+            placeholder.addView(nameView);
+
+            tile.addView(placeholder, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        // Selection ring overlay
+        View border = new View(this);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.RECTANGLE);
+        ring.setCornerRadius(dp(16));
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(selected ? dp(2.5f) : Math.max(1, dp(0.8f)),
+                selected ? accentColor : (uiDark ? 0x33FFFFFF : 0x1F000000));
+        border.setBackground(ring);
+        tile.addView(border, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        tile.setOnClickListener(v -> {
+            if (isPhotoTile && !hasPhoto) {
+                openPhotoPicker();
+                return;
+            }
+            SharedPreferences sp = ColorOs17Prefs.prefs(this);
+            if (sp != null) {
+                sp.edit()
+                        .putInt(ColorOs17Prefs.KEY_GLASS_PICTURE, pictureId)
+                        .putInt(ColorOs17Prefs.KEY_UI_STYLE, ColorOs17Prefs.UI_GLASS)
+                        .putBoolean(ColorOs17Prefs.KEY_ENABLED, true)
+                        .apply();
+                ColorOs17Prefs.notifyChanged();
+            }
+            rebuildUi(true);
+        });
+        return tile;
+    }
+
+    private void openPhotoPicker() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("image/*");
+        try {
+            startActivityForResult(pick, PICK_GLASS_PHOTO);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No photo picker available", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ---------------------------------------------------------------- ColorOS 17 page
+
+    private void populateColorOsPage(ColorOs17Prefs.Config cfg) {
+        addTryKeyboardField();
+
+        if (cfg.uiStyle() != ColorOs17Prefs.UI_COLOROS) {
+            addQuickSwitchBanner(
+                    "ColorOS 17 UI is not active yet",
+                    "Switch to ColorOS 17 UI to apply frosted blur and contour glow.",
+                    "Use ColorOS 17 UI",
+                    () -> setUiStyle(ColorOs17Prefs.UI_COLOROS));
+        }
+
         addSectionHeader("Appearance");
         LinearLayout appCard = addGroupCard();
-        addSwitchRow(appCard, "Use ColorOS 17",
-                "Apply glass, lighting and motion to Gboard.",
-                cfg.enabled, v -> saveBool(ColorOs17Prefs.KEY_ENABLED, v, true));
-        addDivider(appCard);
         addSegmentRow(appCard, "Effects",
                 new String[]{"Full", "Balanced", "Solid"},
                 cfg.visualTier, idx -> saveInt(ColorOs17Prefs.KEY_VISUAL_TIER, idx, true));
@@ -226,42 +784,11 @@ public final class ColorOs17SettingsActivity extends Activity {
                 new String[]{"Auto", "Dark", "Light"},
                 cfg.themeMode, idx -> saveInt(ColorOs17Prefs.KEY_THEME_MODE, idx, true));
 
-        // 2. ColorOS 17 Style & Layout
-        addSectionHeader("Style & layout");
-        LinearLayout styleCard = addGroupCard();
-        addSwitchRow(styleCard, "OPPO Sans",
-                "Use the ColorOS font on keys.",
-                cfg.oppoFontEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPPO_FONT, v, false));
-        addDivider(styleCard);
-        addSliderRow(styleCard, "Key font size", 80, 130, cfg.keyFontScalePct, "%",
-                val -> saveInt(ColorOs17Prefs.KEY_FONT_SCALE_PCT, val, false));
-        addDivider(styleCard);
-        addSwitchRow(styleCard, "ColorOS 17 icons",
-                "Match toolbar and function keys.",
-                cfg.oppoIconsEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPPO_ICONS, v, false));
-        addDivider(styleCard);
-        addSwitchRow(styleCard, "Writing tools icon",
-                "Use the matching outline pencil.",
-                cfg.writingToolsIconEnabled, v -> saveBool(ColorOs17Prefs.KEY_WRITING_TOOLS_ICON, v, false));
-        addDivider(styleCard);
-        addSwitchRow(styleCard, "Hide top-row number hints",
-                "Hold a letter to type a number.",
-                cfg.hideSubLabels, v -> saveBool(ColorOs17Prefs.KEY_HIDE_SUB_LABELS, v, false));
-        addDivider(styleCard);
-        addSwitchRow(styleCard, "Align tools to the right",
-                "Group pinned tools beside the microphone.",
-                cfg.rightAlignToolbar, v -> saveBool(ColorOs17Prefs.KEY_RIGHT_ALIGN_TOOLBAR, v, false));
-        addDivider(styleCard);
-        addSliderRow(styleCard, "Side margin", 0, 24, cfg.sidePaddingDp, "dp",
-                val -> saveInt(ColorOs17Prefs.KEY_SIDE_PADDING_DP, val, false));
-
-        // 3. Frosted Glass & Blur
-        addSectionHeader("Glass");
+        addSectionHeader("Frosted glass & blur");
         LinearLayout glassCard = addGroupCard();
         addSliderRow(glassCard, "Backdrop blur radius", 0, 96, cfg.blurRadiusPx, "px",
                 val -> saveInt(ColorOs17Prefs.KEY_BLUR_RADIUS, val, false));
         addDivider(glassCard);
-        // With "auto" the palette picks the original frosted values, so show what those come to.
         int panelOpDisplay = cfg.panelOpacity < 0 ? (uiDark ? 66 : 78) : cfg.panelOpacity;
         addSliderRow(glassCard, "Panel opacity", 15, 95, panelOpDisplay, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_PANEL_OPACITY, val, false));
@@ -280,7 +807,6 @@ public final class ColorOs17SettingsActivity extends Activity {
                 "Extend the panel below the keys.",
                 cfg.seamlessNavBar, v -> saveBool(ColorOs17Prefs.KEY_SEAMLESS_NAV, v, false));
 
-        // 4. Luminous Contour Glow
         addSectionHeader("Lighting");
         LinearLayout contourCard = addGroupCard();
         addSwitchRow(contourCard, "Contour glow",
@@ -297,51 +823,106 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSwitchRow(contourCard, "Key and toolbar edges",
                 "Highlight individual buttons.",
                 cfg.keyContourEnabled, v -> saveBool(ColorOs17Prefs.KEY_KEY_CONTOUR, v, false));
+    }
 
-        // 5. Enter / Search Button
+    // ---------------------------------------------------------------- Colors & Rambler page
+
+    private void populateColorsPage(ColorOs17Prefs.Config cfg) {
+        addTryKeyboardField();
+
+        boolean liquid = cfg.uiStyle() == ColorOs17Prefs.UI_GLASS;
         addSectionHeader("Enter & search button");
         LinearLayout enterCard = addGroupCard();
         boolean colorfulEnter = cfg.enterAccentMode != ColorOs17Prefs.ACCENT_MATCH_KEYS;
         addSwitchRow(enterCard, "Accent the action key",
                 "Use color for Enter and Search.",
                 colorfulEnter, v -> saveInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE,
-                        v ? ColorOs17Prefs.ACCENT_COUI_BLUE : ColorOs17Prefs.ACCENT_MATCH_KEYS, true));
+                        v ? (liquid ? ColorOs17Prefs.ACCENT_MONET : ColorOs17Prefs.ACCENT_COUI_BLUE)
+                                : ColorOs17Prefs.ACCENT_MATCH_KEYS, true));
         addDivider(enterCard);
         addSegmentRow(enterCard, "Accent source",
-                new String[]{"Monet", "Normal", "Blue", "Rose", "Custom"},
+                new String[]{liquid ? "Picture" : "Monet", "Normal", "Blue", "Rose", "Custom"},
                 mapAccentToSegment(cfg.enterAccentMode),
-                idx -> {
-                    int mode = mapSegmentToAccent(idx);
-                    saveInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE, mode, true);
-                });
+                idx -> saveInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE, mapSegmentToAccent(idx), true));
         addDivider(enterCard);
         addSwatchRow(enterCard, cfg.enterCustomColor, false);
-        addDivider(enterCard);
-        addSwitchRow(enterCard, "ColorOS vibrancy boost",
-                "Make the wallpaper accent more vivid.",
-                cfg.enterMonetBoost, v -> saveBool(ColorOs17Prefs.KEY_ENTER_MONET_BOOST, v, true));
+        if (!liquid) {
+            addDivider(enterCard);
+            addSwitchRow(enterCard, "ColorOS vibrancy boost",
+                    "Make the wallpaper accent more vivid.",
+                    cfg.enterMonetBoost, v -> saveBool(ColorOs17Prefs.KEY_ENTER_MONET_BOOST, v, true));
+        }
 
-        addDivider(enterCard);
-        addSegmentRow(enterCard, "Rambler light bar",
+        addSectionHeader("Rambler voice light bar");
+        LinearLayout ramblerCard = addGroupCard();
+        addSegmentRow(ramblerCard, "Light bar color",
                 new String[]{"Blue", "Enter", "Wallpaper", "Custom"}, cfg.ramblerMode,
                 idx -> saveInt(ColorOs17Prefs.KEY_RAMBLER_MODE, idx, true));
         if (cfg.ramblerMode == ColorOs17Prefs.BAR_CUSTOM) {
-            addSwatchRow(enterCard, cfg.ramblerColor, true);
+            addDivider(ramblerCard);
+            addSwatchRow(ramblerCard, cfg.ramblerColor, true);
         }
+    }
 
-        // 6. Motion, Popups & Haptics
-        addSectionHeader("Motion, popups & haptics");
-        LinearLayout motionCard = addGroupCard();
-        addSegmentRow(motionCard, "Key press popups",
+    // ---------------------------------------------------------------- Keys, Font & Layout page
+
+    private void populateLayoutPage(ColorOs17Prefs.Config cfg) {
+        addTryKeyboardField();
+
+        addSectionHeader("Typography & icons");
+        LinearLayout styleCard = addGroupCard();
+        addSwitchRow(styleCard, "OPPO Sans",
+                "Use the ColorOS font on keys.",
+                cfg.oppoFontEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPPO_FONT, v, false));
+        addDivider(styleCard);
+        addSliderRow(styleCard, "Key font size", 80, 130, cfg.keyFontScalePct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_FONT_SCALE_PCT, val, false));
+        addDivider(styleCard);
+        addSwitchRow(styleCard, "ColorOS 17 icons",
+                "Match toolbar and function keys.",
+                cfg.oppoIconsEnabled, v -> saveBool(ColorOs17Prefs.KEY_OPPO_ICONS, v, false));
+        addDivider(styleCard);
+        addSwitchRow(styleCard, "Writing tools icon",
+                "Use the matching outline pencil.",
+                cfg.writingToolsIconEnabled, v -> saveBool(ColorOs17Prefs.KEY_WRITING_TOOLS_ICON, v, false));
+
+        addSectionHeader("Layout");
+        LinearLayout layoutCard = addGroupCard();
+        addSwitchRow(layoutCard, "Hide top-row number hints",
+                "Hold a letter to type a number.",
+                cfg.hideSubLabels, v -> saveBool(ColorOs17Prefs.KEY_HIDE_SUB_LABELS, v, false));
+        addDivider(layoutCard);
+        addSwitchRow(layoutCard, "Align tools to the right",
+                "Group pinned tools beside the microphone.",
+                cfg.rightAlignToolbar, v -> saveBool(ColorOs17Prefs.KEY_RIGHT_ALIGN_TOOLBAR, v, false));
+        addDivider(layoutCard);
+        addSliderRow(layoutCard, "Side margin", 0, 24, cfg.sidePaddingDp, "dp",
+                val -> saveInt(ColorOs17Prefs.KEY_SIDE_PADDING_DP, val, false));
+    }
+
+    // ---------------------------------------------------------------- Motion & Haptics page
+
+    private void populateMotionPage(ColorOs17Prefs.Config cfg) {
+        addTryKeyboardField();
+
+        addSectionHeader("Popups & glow");
+        LinearLayout glowCard = addGroupCard();
+        addSegmentRow(glowCard, "Key press popups",
                 new String[]{"Glass", "Gboard"},
                 cfg.popupMode == ColorOs17Prefs.POPUP_STOCK ? 1 : 0,
                 idx -> saveInt(ColorOs17Prefs.KEY_POPUP_MODE,
                         idx == 1 ? ColorOs17Prefs.POPUP_STOCK : ColorOs17Prefs.POPUP_GLASS, false));
-        addDivider(motionCard);
-        addSwitchRow(motionCard, "Nearby keys",
+        addDivider(glowCard);
+        addSwitchRow(glowCard, "Nearby keys",
                 "Light nearby keys as you type.",
                 cfg.neighborGlowEnabled, v -> saveBool(ColorOs17Prefs.KEY_NEIGHBOR_GLOW, v, false));
-        addDivider(motionCard);
+        addDivider(glowCard);
+        addSwitchRow(glowCard, "Touch light",
+                "Follow your finger with a soft glow.",
+                cfg.spotlightEnabled, v -> saveBool(ColorOs17Prefs.KEY_SPOTLIGHT, v, false));
+
+        addSectionHeader("Motion, haptics & battery");
+        LinearLayout motionCard = addGroupCard();
         addSwitchRow(motionCard, "Key motion",
                 "Gently press and release each key.",
                 cfg.springPressEnabled, v -> saveBool(ColorOs17Prefs.KEY_SPRING_PRESS, v, false));
@@ -349,10 +930,6 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSegmentRow(motionCard, "Spring feel",
                 new String[]{"Subtle", "Normal", "Bouncy"},
                 cfg.springStrength, idx -> saveInt(ColorOs17Prefs.KEY_SPRING_STRENGTH, idx, false));
-        addDivider(motionCard);
-        addSwitchRow(motionCard, "Touch light",
-                "Follow your finger with a soft glow.",
-                cfg.spotlightEnabled, v -> saveBool(ColorOs17Prefs.KEY_SPOTLIGHT, v, false));
         addDivider(motionCard);
         boolean oplusSupported = OplusHaptics.isSupported(this);
         addSwitchRow(motionCard, "OPPO haptics",
@@ -364,6 +941,390 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSwitchRow(motionCard, "Save power",
                 "Reduce effects in battery saver.",
                 cfg.respectPowerMode, v -> saveBool(ColorOs17Prefs.KEY_RESPECT_POWER_MODE, v, false));
+    }
+
+    // ---------------------------------------------------------------- Voice & Rambler page
+
+    private void populateVoicePage() {
+        addSectionHeader("Offline Rambler");
+        offlineSettings = new OfflineSettings(this, addGroupCard(), uiDark,
+                uiDark ? 0xff9bc5ff : 0xff1854a3);
+
+        if (hasGboardPatchesSettings()) {
+            addSectionHeader("Rambler voice options");
+            LinearLayout ramblerCard = addGroupCard();
+            addBigSubSettingRow(ramblerCard,
+                    "Advanced Voice Typing (Rambler)",
+                    "Auto-stop timer, punctuation, speech services, and diagnostics.",
+                    0xFF2965DB, 0xFF5E9BFF, "RV",
+                    null,
+                    () -> launchGboardPatches(FEATURE_AI_VOICE_GROUP, FEATURE_ADVANCED_VOICE));
+        }
+
+        addSectionHeader("Rambler light bar");
+        LinearLayout barCard = addGroupCard();
+        addActionRow(barCard,
+                "Customize light bar color",
+                "Match your Enter key, wallpaper, blue, or a custom color.",
+                () -> navigateTo(PAGE_COLORS));
+    }
+
+    // ---------------------------------------------------------------- Summaries
+
+    private String liquidGlassSummary(ColorOs17Prefs.Config cfg) {
+        SharedPreferences sp = ColorOs17Prefs.prefs(this);
+        int pic = sp == null ? GlassPictures.AURORA
+                : GlassPictures.resolve(sp, sp.getInt(ColorOs17Prefs.KEY_GLASS_PICTURE, GlassPictures.AURORA));
+        String picName = pic == GlassPictures.PHOTO ? "Your photo" : GlassPictures.NAMES[pic];
+        int ink = sp == null ? ColorOs17Prefs.INK_AUTO : sp.getInt(ColorOs17Prefs.KEY_GLASS_INK, ColorOs17Prefs.INK_AUTO);
+        String inkName = ink == ColorOs17Prefs.INK_WHITE ? "White text"
+                : ink == ColorOs17Prefs.INK_BLACK ? "Black text" : "Auto text";
+        int bend = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_BEND
+                : sp.getInt(ColorOs17Prefs.KEY_GLASS_BEND, ColorOs17Prefs.DEFAULT_GLASS_BEND);
+        return picName + " · " + inkName + " · " + bend + "% bend";
+    }
+
+    private String colorOsSummary(ColorOs17Prefs.Config cfg) {
+        SharedPreferences sp = ColorOs17Prefs.prefs(this);
+        int storedTheme = sp == null ? cfg.themeMode : sp.getInt(ColorOs17Prefs.KEY_THEME_MODE, ColorOs17Prefs.THEME_AUTO);
+        String theme = storedTheme == ColorOs17Prefs.THEME_DARK ? "Dark"
+                : storedTheme == ColorOs17Prefs.THEME_LIGHT ? "Light" : "Auto";
+        String tier = cfg.visualTier == ColorOs17Prefs.TIER_SOLID ? "Solid"
+                : cfg.visualTier == ColorOs17Prefs.TIER_BALANCED ? "Balanced" : "Full";
+        return theme + " theme · " + tier + " · " + cfg.blurRadiusPx + "px blur";
+    }
+
+    private String colorsSummary(ColorOs17Prefs.Config cfg) {
+        boolean liquid = cfg.uiStyle() == ColorOs17Prefs.UI_GLASS;
+        String enter;
+        switch (cfg.enterAccentMode) {
+            case ColorOs17Prefs.ACCENT_MATCH_KEYS: enter = "Match keys"; break;
+            case ColorOs17Prefs.ACCENT_COUI_BLUE: enter = "Blue"; break;
+            case ColorOs17Prefs.ACCENT_ROSE_PINK: enter = "Rose"; break;
+            case ColorOs17Prefs.ACCENT_CUSTOM: enter = "Custom"; break;
+            default: enter = liquid ? "Picture" : "Monet"; break;
+        }
+        String bar;
+        switch (cfg.ramblerMode) {
+            case ColorOs17Prefs.BAR_ENTER: bar = "Enter"; break;
+            case ColorOs17Prefs.BAR_WALLPAPER: bar = "Wallpaper"; break;
+            case ColorOs17Prefs.BAR_CUSTOM: bar = "Custom"; break;
+            default: bar = "Blue"; break;
+        }
+        return "Enter: " + enter + " · Light bar: " + bar;
+    }
+
+    private String layoutSummary(ColorOs17Prefs.Config cfg) {
+        String font = cfg.oppoFontEnabled ? "OPPO Sans " + cfg.keyFontScalePct + "%" : "Gboard font " + cfg.keyFontScalePct + "%";
+        return font + (cfg.oppoIconsEnabled ? " · ColorOS icons" : " · Gboard icons");
+    }
+
+    private String motionSummary(ColorOs17Prefs.Config cfg) {
+        String popup = cfg.popupMode == ColorOs17Prefs.POPUP_STOCK ? "Gboard popups" : "Glass popups";
+        String spring = !cfg.springPressEnabled ? "Motion off"
+                : cfg.springStrength == ColorOs17Prefs.SPRING_SUBTLE ? "Subtle spring"
+                : cfg.springStrength == ColorOs17Prefs.SPRING_BOUNCY ? "Bouncy spring" : "Normal spring";
+        return popup + " · " + spring;
+    }
+
+    private String voiceSummary() {
+        return OfflineSettings.summary(this);
+    }
+
+    // ---------------------------------------------------------------- GboardPatches bridge
+
+    private boolean hasGboardPatchesSettings() {
+        try {
+            Intent intent = new Intent().setClassName(getPackageName(), PATCHES_ACTIVITY);
+            return getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
+                    || getPackageManager().resolveActivity(intent, 0) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void launchGboardPatches(String... featureClassPath) {
+        try {
+            Intent intent = new Intent().setClassName(getPackageName(), PATCHES_ACTIVITY);
+            if (featureClassPath != null && featureClassPath.length > 0) {
+                intent.putStringArrayListExtra(PATCHES_NAV_EXTRA,
+                        new ArrayList<>(Arrays.asList(featureClassPath)));
+            }
+            startActivity(intent);
+        } catch (Throwable e) {
+            Toast.makeText(this, "Patches screen is unavailable", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ---------------------------------------------------------------- UI building blocks
+
+    private void addTryKeyboardField() {
+        EditText testInput = new EditText(this);
+        testInput.setHint("Try the keyboard here…");
+        testInput.setHintTextColor(uiDark ? 0x66FFFFFF : 0x66000000);
+        testInput.setTextColor(uiDark ? 0xF0FFFFFF : 0xEB000000);
+        testInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        testInput.setTypeface(fontRegular);
+        testInput.setSingleLine(true);
+        testInput.setMinHeight(dp(TARGET));
+        testInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        testInput.setPadding(dp(INSET), dp(MEDIUM), dp(INSET), dp(MEDIUM));
+        testInput.setBackground(makeSquircle(uiDark ? 0xFF1A1A1E : 0xFFFFFFFF, dp(LARGE)));
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputLp.bottomMargin = dp(4);
+        contentColumn.addView(testInput, inputLp);
+    }
+
+    private void addQuickSwitchBanner(String titleText, String subtitleText, String buttonText, Runnable onSwitch) {
+        LinearLayout card = addGroupCard();
+        LinearLayout.LayoutParams cardLp = (LinearLayout.LayoutParams) card.getLayoutParams();
+        cardLp.topMargin = dp(MEDIUM);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(INSET), dp(14), dp(INSET), dp(14));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(titleText);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        t.setTypeface(fontSemiBold);
+        t.setTextColor(uiDark ? 0xF2FFFFFF : 0xEB000000);
+        texts.addView(t);
+
+        TextView s = new TextView(this);
+        s.setText(subtitleText);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        s.setTypeface(fontRegular);
+        s.setTextColor(uiDark ? 0x99FFFFFF : 0x8C000000);
+        s.setPadding(0, dp(2), 0, 0);
+        texts.addView(s);
+
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginEnd(dp(MEDIUM));
+        row.addView(texts, tlp);
+
+        TextView btn = new TextView(this);
+        btn.setText(buttonText);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        btn.setTypeface(fontSemiBold);
+        btn.setTextColor(HctColorUtil.contrastForeground(accentColor));
+        btn.setPadding(dp(14), dp(9), dp(14), dp(9));
+        btn.setBackground(makeSquircle(accentColor, dp(999)));
+        btn.setOnClickListener(v -> onSwitch.run());
+        row.addView(btn);
+
+        card.addView(row);
+    }
+
+    private void addUiOptionRow(
+            LinearLayout card,
+            int uiStyle,
+            boolean selected,
+            String titleText,
+            String subtitleText,
+            int badgeStart,
+            int badgeEnd,
+            String badgeLabel) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(INSET), dp(16), dp(INSET), dp(16));
+
+        row.addView(makeBadge(badgeStart, badgeEnd, badgeLabel, 44));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+
+        TextView t = new TextView(this);
+        t.setText(titleText);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
+        t.setTypeface(selected ? fontSemiBold : fontMedium);
+        t.setTextColor(uiDark ? 0xF2FFFFFF : 0xEB000000);
+        texts.addView(t);
+
+        TextView s = new TextView(this);
+        s.setText(subtitleText);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        s.setTypeface(fontRegular);
+        s.setTextColor(uiDark ? 0x8CFFFFFF : 0x80000000);
+        s.setPadding(0, dp(3), 0, 0);
+        texts.addView(s);
+
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(dp(14));
+        tlp.setMarginEnd(dp(12));
+        row.addView(texts, tlp);
+
+        row.addView(makeRadioIndicator(selected));
+        row.setOnClickListener(v -> setUiStyle(uiStyle));
+        card.addView(row);
+    }
+
+    private void setUiStyle(int uiStyle) {
+        SharedPreferences sp = ColorOs17Prefs.prefs(this);
+        if (sp == null) return;
+        sp.edit()
+                .putInt(ColorOs17Prefs.KEY_UI_STYLE, uiStyle)
+                .putBoolean(ColorOs17Prefs.KEY_ENABLED, uiStyle != ColorOs17Prefs.UI_GBOARD)
+                .apply();
+        ColorOs17Prefs.notifyChanged();
+        rebuildUi(true);
+    }
+
+    private void addBigSubSettingRow(
+            LinearLayout card,
+            String titleText,
+            String subtitleText,
+            int badgeStart,
+            int badgeEnd,
+            String badgeLabel,
+            String pillTag,
+            Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(INSET), dp(16), dp(INSET), dp(16));
+
+        row.addView(makeBadge(badgeStart, badgeEnd, badgeLabel, 44));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout titleLine = new LinearLayout(this);
+        titleLine.setOrientation(LinearLayout.HORIZONTAL);
+        titleLine.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView t = new TextView(this);
+        t.setText(titleText);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
+        t.setTypeface(fontMedium);
+        t.setTextColor(uiDark ? 0xF2FFFFFF : 0xEB000000);
+        titleLine.addView(t);
+
+        if (pillTag != null) {
+            TextView pill = new TextView(this);
+            pill.setText(pillTag);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            pill.setTypeface(fontSemiBold);
+            pill.setTextColor(HctColorUtil.contrastForeground(accentColor));
+            pill.setPadding(dp(8), dp(2), dp(8), dp(2));
+            pill.setBackground(makeSquircle(accentColor, dp(999)));
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            plp.setMarginStart(dp(8));
+            titleLine.addView(pill, plp);
+        }
+        texts.addView(titleLine);
+
+        if (subtitleText != null && !subtitleText.isEmpty()) {
+            TextView s = new TextView(this);
+            s.setText(subtitleText);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+            s.setTypeface(fontRegular);
+            s.setTextColor(uiDark ? 0x8AFFFFFF : 0x80000000);
+            s.setPadding(0, dp(3), 0, 0);
+            texts.addView(s);
+        }
+
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(dp(14));
+        tlp.setMarginEnd(dp(10));
+        row.addView(texts, tlp);
+
+        TextView chevron = new TextView(this);
+        chevron.setText("›");
+        chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
+        chevron.setTextColor(uiDark ? 0x55FFFFFF : 0x45000000);
+        row.addView(chevron);
+
+        row.setOnClickListener(v -> onClick.run());
+        card.addView(row);
+    }
+
+    private void addActionRow(LinearLayout card, String titleText, String subtitleText, Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(INSET), dp(15), dp(INSET), dp(15));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+
+        TextView t = new TextView(this);
+        t.setText(titleText);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        t.setTypeface(fontMedium);
+        t.setTextColor(accentColor);
+        texts.addView(t);
+
+        if (subtitleText != null && !subtitleText.isEmpty()) {
+            TextView s = new TextView(this);
+            s.setText(subtitleText);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            s.setTypeface(fontRegular);
+            s.setTextColor(uiDark ? 0x85FFFFFF : 0x80000000);
+            s.setPadding(0, dp(2), 0, 0);
+            texts.addView(s);
+        }
+
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView chevron = new TextView(this);
+        chevron.setText("›");
+        chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
+        chevron.setTextColor(uiDark ? 0x55FFFFFF : 0x45000000);
+        row.addView(chevron);
+
+        row.setOnClickListener(v -> onClick.run());
+        card.addView(row);
+    }
+
+    private View makeBadge(int startColor, int endColor, String text, int sizeDp) {
+        TextView badge = new TextView(this);
+        badge.setText(text);
+        badge.setGravity(Gravity.CENTER);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, text.length() > 2 ? 11.5f : 14f);
+        badge.setTypeface(fontSemiBold);
+        badge.setTextColor(0xFFFFFFFF);
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{startColor, endColor});
+        bg.setCornerRadius(dp(13));
+        badge.setBackground(bg);
+        return badgeWithSize(badge, dp(sizeDp));
+    }
+
+    private View badgeWithSize(View v, int sizePx) {
+        v.setLayoutParams(new LinearLayout.LayoutParams(sizePx, sizePx));
+        return v;
+    }
+
+    private View makeRadioIndicator(boolean selected) {
+        FrameLayout ring = new FrameLayout(this);
+        GradientDrawable outer = new GradientDrawable();
+        outer.setShape(GradientDrawable.OVAL);
+        if (selected) {
+            outer.setColor(accentColor);
+        } else {
+            outer.setColor(Color.TRANSPARENT);
+            outer.setStroke(dp(1.8f), uiDark ? 0x4DFFFFFF : 0x38000000);
+        }
+        ring.setBackground(outer);
+        if (selected) {
+            TextView check = new TextView(this);
+            check.setText("✓");
+            check.setGravity(Gravity.CENTER);
+            check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            check.setTypeface(fontSemiBold);
+            check.setTextColor(HctColorUtil.contrastForeground(accentColor));
+            ring.addView(check, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        ring.setLayoutParams(new LinearLayout.LayoutParams(dp(24), dp(24)));
+        return ring;
     }
 
     private int mapAccentToSegment(int mode) {
@@ -394,7 +1355,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        tv.setTypeface(fontMedium);
+        tv.setTypeface(fontSemiBold);
         tv.setTextColor(uiDark ? 0x8AFFFFFF : 0x8A000000);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -407,8 +1368,7 @@ public final class ColorOs17SettingsActivity extends Activity {
     private LinearLayout addGroupCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        // Borderless rounded group card
-        card.setBackground(makeSquircle(uiDark ? 0xFF1A1A1A : 0xFFFFFFFF, dp(LARGE)));
+        card.setBackground(makeSquircle(uiDark ? 0xFF1A1A1E : 0xFFFFFFFF, dp(LARGE)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         contentColumn.addView(card, lp);
@@ -418,7 +1378,8 @@ public final class ColorOs17SettingsActivity extends Activity {
     private void addDivider(LinearLayout card) {
         View div = new View(this);
         div.setBackgroundColor(uiDark ? 0x1AFFFFFF : 0x12000000);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f)));
         lp.setMarginStart(dp(INSET));
         lp.setMarginEnd(dp(INSET));
         card.addView(div, lp);
@@ -500,7 +1461,9 @@ public final class ColorOs17SettingsActivity extends Activity {
             btn.setText(labels[i]);
             btn.setGravity(Gravity.CENTER);
             btn.setSingleLine(true);
-            if (Build.VERSION.SDK_INT >= 26) btn.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+            if (Build.VERSION.SDK_INT >= 26) {
+                btn.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
             btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, labels.length > 4 ? 11.8f : 13f);
             btn.setPadding(dp(labels.length > 4 ? 3 : 6), dp(9), dp(labels.length > 4 ? 3 : 6), dp(9));
             styleSegmentButton(btn, i == selectedIndex);
@@ -518,14 +1481,14 @@ public final class ColorOs17SettingsActivity extends Activity {
         card.addView(wrap);
     }
 
-    private void styleSegmentButton(TextView btn, boolean active) {
-        if (active) {
-            btn.setBackground(makeSquircle(accentColor, dp(22)));
+    private void styleSegmentButton(TextView btn, boolean selected) {
+        if (selected) {
+            btn.setBackground(makeSquircle(accentColor, dp(13)));
             btn.setTextColor(HctColorUtil.contrastForeground(accentColor));
-            btn.setTypeface(fontSemiBold);
+            btn.setTypeface(fontMedium);
         } else {
             btn.setBackground(null);
-            btn.setTextColor(uiDark ? 0xA8FFFFFF : 0xA8000000);
+            btn.setTextColor(uiDark ? 0xB8FFFFFF : 0xB8000000);
             btn.setTypeface(fontRegular);
         }
     }
@@ -567,7 +1530,6 @@ public final class ColorOs17SettingsActivity extends Activity {
         sb.setSplitTrack(false);
         sb.setPadding(dp(11), dp(TINY), dp(11), dp(TINY));
 
-        // Rounded 6dp capsule track and 22dp circular thumb
         GradientDrawable trackBg = new GradientDrawable();
         trackBg.setShape(GradientDrawable.RECTANGLE);
         trackBg.setCornerRadius(dp(6));
@@ -581,7 +1543,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         trackFill.setSize(-1, dp(6));
 
         ClipDrawable progressClip = new ClipDrawable(trackFill, Gravity.START, ClipDrawable.HORIZONTAL);
-        LayerDrawable layers = new LayerDrawable(new android.graphics.drawable.Drawable[]{trackBg, progressClip});
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{trackBg, progressClip});
         layers.setId(0, android.R.id.background);
         layers.setId(1, android.R.id.progress);
         layers.setLayerGravity(0, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
@@ -648,21 +1610,25 @@ public final class ColorOs17SettingsActivity extends Activity {
             gd.setShape(GradientDrawable.OVAL);
             gd.setColor(color);
             if ((color & 0xFFFFFF) == (selectedColor & 0xFFFFFF)) {
-                gd.setStroke(dp(2.5f), uiDark ? 0xFFFFFFFF : 0xFF111111);
+                gd.setStroke(dp(3), uiDark ? 0xFFFFFFFF : 0xFF1A1A1A);
             }
-            dot.setContentDescription(String.format("#%06X", color & 0xFFFFFF));
             dot.setBackground(gd);
             dot.setOnClickListener(v -> {
                 SharedPreferences sp = ColorOs17Prefs.prefs(this);
-                if (sp != null) {
+                if (sp == null) return;
+                if (rambler) {
                     sp.edit()
-                            .putInt(rambler ? ColorOs17Prefs.KEY_RAMBLER_COLOR : ColorOs17Prefs.KEY_ENTER_CUSTOM_COLOR, color)
-                            .putInt(rambler ? ColorOs17Prefs.KEY_RAMBLER_MODE : ColorOs17Prefs.KEY_ENTER_ACCENT_MODE,
-                                    rambler ? ColorOs17Prefs.BAR_CUSTOM : ColorOs17Prefs.ACCENT_CUSTOM)
+                            .putInt(ColorOs17Prefs.KEY_RAMBLER_MODE, ColorOs17Prefs.BAR_CUSTOM)
+                            .putInt(ColorOs17Prefs.KEY_RAMBLER_COLOR, color)
                             .apply();
-                    ColorOs17Prefs.notifyChanged();
-                    rebuildUi();
+                } else {
+                    sp.edit()
+                            .putInt(ColorOs17Prefs.KEY_ENTER_ACCENT_MODE, ColorOs17Prefs.ACCENT_CUSTOM)
+                            .putInt(ColorOs17Prefs.KEY_ENTER_CUSTOM_COLOR, color)
+                            .apply();
                 }
+                ColorOs17Prefs.notifyChanged();
+                rebuildUi(true);
             });
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(34), dp(34));
             dlp.setMarginEnd(dp(MEDIUM));
@@ -679,7 +1645,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         sp.edit().putBoolean(key, value).apply();
         ColorOs17Prefs.notifyChanged();
         if (rebuild) {
-            rebuildUi();
+            rebuildUi(true);
         }
     }
 
@@ -689,8 +1655,12 @@ public final class ColorOs17SettingsActivity extends Activity {
         sp.edit().putInt(key, value).apply();
         ColorOs17Prefs.notifyChanged();
         if (rebuild) {
-            rebuildUi();
+            rebuildUi(true);
         }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private GradientDrawable makeSquircle(int fillColor, float radiusPx) {
@@ -709,7 +1679,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         try {
             Window window = getWindow();
             if (window == null) return;
-            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bgColor));
+            window.setBackgroundDrawable(new ColorDrawable(bgColor));
             window.setStatusBarColor(bgColor);
             window.setNavigationBarColor(bgColor);
             View decor = window.peekDecorView();
@@ -726,9 +1696,6 @@ public final class ColorOs17SettingsActivity extends Activity {
         }
     }
 
-    /**
-     * Pill switch control (48x28dp capsule track with animated 22dp circular thumb).
-     */
     private static final class CouiSwitchView extends View {
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -802,10 +1769,11 @@ public final class ColorOs17SettingsActivity extends Activity {
         }
 
         private static int blendArgb(int c0, int c1, float t) {
-            int a = Math.round(Color.alpha(c0) + (Color.alpha(c1) - Color.alpha(c0)) * t);
-            int r = Math.round(Color.red(c0) + (Color.red(c1) - Color.red(c0)) * t);
-            int g = Math.round(Color.green(c0) + (Color.green(c1) - Color.green(c0)) * t);
-            int b = Math.round(Color.blue(c0) + (Color.blue(c1) - Color.blue(c0)) * t);
+            float inv = 1f - t;
+            int a = Math.round(Color.alpha(c0) * inv + Color.alpha(c1) * t);
+            int r = Math.round(Color.red(c0) * inv + Color.red(c1) * t);
+            int g = Math.round(Color.green(c0) * inv + Color.green(c1) * t);
+            int b = Math.round(Color.blue(c0) * inv + Color.blue(c1) * t);
             return Color.argb(a, r, g, b);
         }
     }

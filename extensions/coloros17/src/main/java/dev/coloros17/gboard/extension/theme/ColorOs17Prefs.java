@@ -9,6 +9,9 @@ import android.provider.Settings;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import dev.coloros17.gboard.extension.glass.GlassPictures;
+import dev.coloros17.gboard.extension.glass.LiquidGlass;
+
 /**
  * Direct-Boot-safe settings store for ColorOS 17 Gboard UI & Motion.
  * Exposes immutable Config snapshots so per-frame draw hooks never touch SharedPreferences locks.
@@ -39,6 +42,31 @@ public final class ColorOs17Prefs {
     public static final int POPUP_GLASS = 0;
     public static final int POPUP_STOCK = 1;
 
+    /** Who draws the keyboard. The order is the one shown in settings. */
+    public static final int UI_GBOARD = 0;
+    public static final int UI_COLOROS = 1;
+    public static final int UI_GLASS = 2;
+
+    /** Letters on the glass. */
+    public static final int INK_AUTO = 0;
+    public static final int INK_WHITE = 1;
+    public static final int INK_BLACK = 2;
+
+    public static final String KEY_UI_STYLE = "ui_style";
+    public static final String KEY_GLASS_PICTURE = "glass_picture";
+    public static final String KEY_GLASS_BEND = "glass_bend_pct";
+    public static final String KEY_GLASS_FROST = "glass_frost_pct";
+    public static final String KEY_GLASS_SHINE = "glass_shine_pct";
+    public static final String KEY_GLASS_INK = "glass_ink";
+    public static final String KEY_GLASS_PHOTO_STAMP = "glass_photo_stamp";
+    public static final String KEY_GLASS_PHOTO_LIGHT_INK = "glass_photo_light_ink";
+    public static final String KEY_GLASS_PHOTO_ACCENT = "glass_photo_accent";
+    public static final String KEY_KEYS_ADJUSTED = "key_defaults_applied";
+    public static final int DEFAULT_GLASS_BEND = 100;
+    public static final int DEFAULT_GLASS_FROST = 8;
+    public static final int DEFAULT_GLASS_SHINE = 100;
+
+    /** Before {@link #KEY_UI_STYLE} there was only an on/off switch under this name. */
     public static final String KEY_ENABLED = "enabled";
     public static final String KEY_VISUAL_TIER = "visual_tier";
     public static final String KEY_THEME_MODE = "theme_mode";
@@ -143,12 +171,24 @@ public final class ColorOs17Prefs {
         return loaded;
     }
 
+    public static int uiStyle(SharedPreferences sp) {
+        return resolveUiStyle(sp.getInt(KEY_UI_STYLE, -1), sp.getBoolean(KEY_ENABLED, true));
+    }
+
+    /** {@code stored} is -1 for people coming from the old on/off switch. */
+    static int resolveUiStyle(int stored, boolean enabledBefore) {
+        if (stored >= UI_GBOARD && stored <= UI_GLASS) return stored;
+        return enabledBefore ? UI_COLOROS : UI_GBOARD;
+    }
+
     public static void resetDefaults(Context context) {
         SharedPreferences sp = prefs(context);
         if (sp == null) {
             return;
         }
-        sp.edit().clear().commit();
+        // Gboard's own emoji and globe keys were already set once; a reset must not hide them again.
+        boolean adjusted = sp.getBoolean(KEY_KEYS_ADJUSTED, false);
+        sp.edit().clear().putBoolean(KEY_KEYS_ADJUSTED, adjusted).commit();
         notifyChanged();
     }
 
@@ -210,7 +250,9 @@ public final class ColorOs17Prefs {
                 false,
                 DEFAULT_SIDE_PADDING_DP,
                 DEFAULT_FONT_SCALE_PCT,
-                true
+                true,
+                null,
+                DEFAULT_CUSTOM_ENTER_COLOR
         );
 
         public final int version;
@@ -245,6 +287,9 @@ public final class ColorOs17Prefs {
         public final int sidePaddingDp;
         public final int keyFontScalePct;
         public final boolean writingToolsIconEnabled;
+        /** Set while Liquid Glass is the chosen look, null otherwise. */
+        public final LiquidGlass.Look glass;
+        public final int glassAccent;
 
         public Config(
                 int version,
@@ -278,7 +323,9 @@ public final class ColorOs17Prefs {
                 boolean rightAlignToolbar,
                 int sidePaddingDp,
                 int keyFontScalePct,
-                boolean writingToolsIconEnabled) {
+                boolean writingToolsIconEnabled,
+                LiquidGlass.Look glass,
+                int glassAccent) {
             this.version = version;
             this.enabled = enabled;
             this.visualTier = visualTier;
@@ -312,6 +359,8 @@ public final class ColorOs17Prefs {
             this.sidePaddingDp = sidePaddingDp;
             this.keyFontScalePct = keyFontScalePct;
             this.writingToolsIconEnabled = writingToolsIconEnabled;
+            this.glass = glass;
+            this.glassAccent = glassAccent;
         }
 
         public static Config from(SharedPreferences sp, int version) {
@@ -322,11 +371,29 @@ public final class ColorOs17Prefs {
             } else {
                 resolvedPopupMode = sp.getBoolean(KEY_GLASS_POPUPS, true) ? POPUP_GLASS : POPUP_STOCK;
             }
+            int style = ColorOs17Prefs.uiStyle(sp);
+            boolean liquid = style == UI_GLASS;
+            int tier = clamp(sp.getInt(KEY_VISUAL_TIER, TIER_FULL), TIER_FULL, TIER_SOLID);
+            int theme = clamp(sp.getInt(KEY_THEME_MODE, THEME_AUTO), THEME_AUTO, THEME_LIGHT);
+            int accent = DEFAULT_CUSTOM_ENTER_COLOR;
+            LiquidGlass.Look glass = null;
+            if (liquid) {
+                int picture = GlassPictures.resolve(sp, sp.getInt(KEY_GLASS_PICTURE, GlassPictures.AURORA));
+                int ink = sp.getInt(KEY_GLASS_INK, INK_AUTO);
+                boolean lightInk = ink == INK_AUTO ? GlassPictures.lightInk(sp, picture) : ink == INK_WHITE;
+                accent = GlassPictures.accent(sp, picture) | 0xFF000000;
+                // The letters follow the picture, not the phone's dark mode.
+                theme = lightInk ? THEME_DARK : THEME_LIGHT;
+                glass = new LiquidGlass.Look(picture, sp.getInt(KEY_GLASS_PHOTO_STAMP, 0), lightInk,
+                        clamp(sp.getInt(KEY_GLASS_BEND, DEFAULT_GLASS_BEND), 0, 200) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_FROST, DEFAULT_GLASS_FROST), 0, 100) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_SHINE, DEFAULT_GLASS_SHINE), 0, 200) / 100f, tier);
+            }
             return new Config(
                     version,
-                    sp.getBoolean(KEY_ENABLED, true),
-                    clamp(sp.getInt(KEY_VISUAL_TIER, TIER_FULL), TIER_FULL, TIER_SOLID),
-                    clamp(sp.getInt(KEY_THEME_MODE, THEME_AUTO), THEME_AUTO, THEME_LIGHT),
+                    style != UI_GBOARD,
+                    tier,
+                    theme,
                     clamp(sp.getInt(KEY_BLUR_RADIUS, DEFAULT_BLUR_RADIUS), 0, 120),
                     clampAutoOrRange(sp.getInt(KEY_PANEL_OPACITY, DEFAULT_PANEL_OPACITY_AUTO), 15, 95),
                     clampAutoOrRange(sp.getInt(KEY_KEY_OPACITY, DEFAULT_KEY_OPACITY_AUTO), 8, 95),
@@ -336,9 +403,9 @@ public final class ColorOs17Prefs {
                     clamp(sp.getInt(KEY_CONTOUR_INTENSITY, DEFAULT_CONTOUR_INTENSITY), 0, 100),
                     sp.getBoolean(KEY_PANEL_TOP_GLOW, true),
                     sp.getBoolean(KEY_KEY_CONTOUR, true),
-                    clamp(sp.getInt(KEY_ENTER_ACCENT_MODE, ACCENT_COUI_BLUE), ACCENT_MONET, ACCENT_MATCH_KEYS),
+                    clamp(sp.getInt(KEY_ENTER_ACCENT_MODE, liquid ? ACCENT_MONET : ACCENT_COUI_BLUE), ACCENT_MONET, ACCENT_MATCH_KEYS),
                     sp.getInt(KEY_ENTER_CUSTOM_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
-                    clamp(sp.getInt(KEY_RAMBLER_MODE, BAR_BLUE), BAR_BLUE, BAR_CUSTOM),
+                    clamp(sp.getInt(KEY_RAMBLER_MODE, liquid ? BAR_ENTER : BAR_BLUE), BAR_BLUE, BAR_CUSTOM),
                     sp.getInt(KEY_RAMBLER_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
                     sp.getBoolean(KEY_ENTER_MONET_BOOST, true),
                     sp.getBoolean(KEY_SPRING_PRESS, true),
@@ -355,8 +422,22 @@ public final class ColorOs17Prefs {
                     sp.getBoolean(KEY_RIGHT_ALIGN_TOOLBAR, false),
                     clamp(sp.getInt(KEY_SIDE_PADDING_DP, DEFAULT_SIDE_PADDING_DP), 0, 24),
                     clamp(sp.getInt(KEY_FONT_SCALE_PCT, DEFAULT_FONT_SCALE_PCT), 80, 130),
-                    sp.getBoolean(KEY_WRITING_TOOLS_ICON, true)
+                    sp.getBoolean(KEY_WRITING_TOOLS_ICON, true),
+                    glass,
+                    accent
             );
+        }
+
+        /** The active UI mode: {@link #UI_GBOARD}, {@link #UI_COLOROS}, or {@link #UI_GLASS}. */
+        public int uiStyle() {
+            return !enabled ? UI_GBOARD : (glass != null ? UI_GLASS : UI_COLOROS);
+        }
+
+        /** The glass as it may be drawn now: plain while the phone saves power. */
+        public LiquidGlass.Look effectiveGlass(Context context) {
+            int tier = effectiveTier(context);
+            return glass == null || tier == glass.tier() ? glass : new LiquidGlass.Look(glass.picture(),
+                    glass.photoStamp(), glass.lightInk(), glass.bend(), glass.frost(), glass.shine(), tier);
         }
 
         public int effectiveTier(Context context) {

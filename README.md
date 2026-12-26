@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-10b981?style=for-the-badge" alt="GPLv3 license"/></a>
 </p>
 
-<h3 align="center">Give your Gboard the frosted glass look of ColorOS 17 ✨</h3>
+<h3 align="center">Switch between Default Gboard, ColorOS 17 frosted glass, and Liquid Glass ✨</h3>
 
 <p align="center">
   <img src="assets/screenshots/features.png" alt="Frosted glass, light and dark, glowing edges, voice typing, works offline, customizable" width="100%"/>
@@ -29,7 +29,7 @@
   <br/><sub>Real screenshots from an Android 14 emulator</sub>
 </p>
 
-**No internet?** Open **Gboard Settings → ColorOS 17 UI → Offline Rambler** and download a speech pack (188 or 222 MB) once. English, German and French.
+**No internet?** Open **Gboard Settings → UI & Patches → Voice Typing & Rambler** and download a speech pack (188 or 222 MB) once. English, German and French.
 
 ## Included Patches
 
@@ -91,7 +91,7 @@ The bundle lands in `patches/build/libs/`.
 <details>
 <summary><b>💜 Credits</b></summary>
 
-A GPLv3 derivative of [`lunar-os/coloros17-gboard-patches`](https://github.com/lunar-os/coloros17-gboard-patches) and [GboardWu](https://github.com/jasonwu1994/Gboard-patches). Please report problems here, not to them.
+A GPLv3 derivative of [`lunar-os/coloros17-gboard-patches`](https://github.com/lunar-os/coloros17-gboard-patches), [GboardWu](https://github.com/jasonwu1994/Gboard-patches), and [Panta-Morphe](https://github.com/nanbeimerco/Panta-Morphe) / [Panta Keyboard](https://github.com/imaimayo/panta-keyboard-android) (Liquid Glass shader, building on `glisse` and `liquid-glass`). Please report problems here, not to them.
 
 Also thanks to [Morphe](https://morphe.software/), [QVAC TranscribePsy2](https://huggingface.co/qvac/TranscribePsy2-250M-EU-sub-ggufs), [qvac-fabric-speech.cpp](https://github.com/tetherto/qvac-fabric-speech.cpp) ([notices](native/offline-rambler/)), [`COUI-Kit`](https://github.com/ItosEO/COUI-Kit) and [`one-dialer`](https://github.com/syedarhamraza/one-dialer).
 

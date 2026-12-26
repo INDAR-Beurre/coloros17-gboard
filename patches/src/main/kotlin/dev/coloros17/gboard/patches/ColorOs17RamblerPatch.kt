@@ -23,8 +23,9 @@ private const val DEFAULT_DISPLAY_NAME = "Gboard ColorOS 17"
 @Suppress("unused")
 val colorOs17RamblerPatch = resourcePatch(
     name = "ColorOS 17 UI + Rambler",
-    description = "ColorOS 17 frosted glass, contour glow, key animations, icons and settings, " +
-        "combined with GboardWu's Advanced Voice Typing and Gboard's original Rambler light bar.",
+    description = "Switchable Default Gboard, ColorOS 17 frosted glass, and Panta-style Liquid Glass UI " +
+        "(for all languages), unified UI & Patches settings, GboardWu's Advanced Voice Typing, " +
+        "Offline Rambler, and Rambler light bar.",
     default = true,
 ) {
     compatibleWith(Constants.COMPATIBILITY_GBOARD)
@@ -59,5 +60,6 @@ val colorOs17RamblerPatch = resourcePatch(
 
     finalize {
         applyGboardApplicationDisplayName(checkNotNull(displayName.value))
+        syncIntentTargetPackage()
     }
 }

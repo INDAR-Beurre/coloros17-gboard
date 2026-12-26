@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
 
+import dev.coloros17.gboard.extension.glass.GlassTone;
+import dev.coloros17.gboard.extension.glass.LiquidGlass;
+
 /**
  * Resolved ColorOS 17 keyboard color and contour tokens for the active Dark/Light theme
  * and user configuration.
@@ -36,6 +39,8 @@ public final class ColorOs17Palette {
     public final float actionContourLineAlpha;
     public final int keyShadowColor;
     public final int configVersion;
+    /** Surfaces are drawn as Liquid Glass; the fills say what is mixed into it. */
+    public final boolean liquid;
 
     private ColorOs17Palette(
             boolean dark,
@@ -63,7 +68,8 @@ public final class ColorOs17Palette {
             float circleInnerGlowAlpha,
             float actionContourLineAlpha,
             int keyShadowColor,
-            int configVersion) {
+            int configVersion,
+            boolean liquid) {
         this.dark = dark;
         this.tier = tier;
         this.panelFill = panelFill;
@@ -90,6 +96,7 @@ public final class ColorOs17Palette {
         this.actionContourLineAlpha = actionContourLineAlpha;
         this.keyShadowColor = keyShadowColor;
         this.configVersion = configVersion;
+        this.liquid = liquid;
     }
 
     public static boolean resolveDarkMode(Context context, ColorOs17Prefs.Config cfg) {
@@ -119,6 +126,8 @@ public final class ColorOs17Palette {
                 return cfg.enterCustomColor | 0xFF000000;
             case ColorOs17Prefs.ACCENT_MONET:
             default: {
+                // On glass the picture is the wallpaper.
+                if (cfg.glass != null) return cfg.glassAccent;
                 int raw = HctColorUtil.readSystemMonetAccent(context, dark);
                 return cfg.enterMonetBoost ? HctColorUtil.enhanceColorOsAccent(raw, dark) : raw;
             }
@@ -136,6 +145,8 @@ public final class ColorOs17Palette {
         int enterFg = enterMatchesKeys
                 ? (dark ? 0xF2FFFFFF : 0xE6000000)
                 : HctColorUtil.contrastForeground(enterAccent);
+
+        if (cfg.glass != null) return liquid(cfg, dark, tier, enterAccent, enterMatchesKeys, enterFg, contourScale);
 
         if (dark) {
             // Smoked dark obsidian panel and translucent keys so the top/bottom contour bevel reads cleanly.
@@ -180,7 +191,8 @@ public final class ColorOs17Palette {
                     (solid ? 0.055f : 0.078f) * contourScale,
                     (solid ? 0.08f : 0.10f) * contourScale,
                     0x2A000000,
-                    cfg.version
+                    cfg.version,
+                    false
             );
         } else {
             // ColorOS 17 light surfaces use a cool blue frost instead of stock Gboard's neutral white.
@@ -233,9 +245,52 @@ public final class ColorOs17Palette {
                     (solid ? 0.04f : 0.15f) * contourScale,
                     (solid ? 0.16f : 0.30f) * contourScale,
                     0x14000000,
-                    cfg.version
+                    cfg.version,
+                    false
             );
         }
+    }
+
+    /** Keys are told apart by how much smoke (or milk) is in the glass, never by an opaque color. */
+    private static ColorOs17Palette liquid(ColorOs17Prefs.Config cfg, boolean lightInk, int tier,
+            int enterAccent, boolean enterMatchesKeys, int enterFg, float contourScale) {
+        int tone = lightInk ? 0x0C0D12 : 0xFFFFFF;
+        float frost = cfg.glass.frost();
+        int letter = tone | Math.round((lightInk ? 14 : 56) + frost * 70) << 24;
+        int modifier = tone | Math.round((lightInk ? 58 : 20) + frost * 60) << 24;
+        int chip = tone | Math.round((lightInk ? 26 : 66) + frost * 70) << 24;
+        int popup = tone | (lightInk ? 0x8C : 0xB4) << 24;
+        int active = lightInk ? 0x4DFFFFFF : 0xB8FFFFFF;
+        int text = lightInk ? 0xFFFFFFFF : 0xF014130F;
+        return new ColorOs17Palette(
+                lightInk,
+                tier,
+                GlassTone.readable(LiquidGlass.average(), lightInk),
+                letter,
+                modifier,
+                active,
+                active,
+                text,
+                lightInk ? 0xC8FFFFFF : 0xB814130F,
+                letter,
+                chip,
+                chip,
+                popup,
+                enterAccent,
+                enterMatchesKeys ? text : enterFg,
+                text,
+                lightInk ? 0xD0FFFFFF : 0xB014130F,
+                (lightInk ? 0.30f : 0.70f) * contourScale,
+                0.05f * contourScale,
+                0f,
+                0f,
+                0f,
+                0f,
+                0f,
+                0,
+                cfg.version,
+                true
+        );
     }
 
     private static int surface(int color, boolean solid, int opacity) {

@@ -10,7 +10,8 @@ private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 private const val SETTINGS_ACTIVITY_CLASS =
     "dev.coloros17.gboard.extension.settings.ColorOs17SettingsActivity"
 private const val SETTINGS_ENTRY_KEY = "coloros17_ui_settings_entry"
-private const val SETTINGS_ENTRY_TITLE = "ColorOS 17 UI"
+private const val SETTINGS_ENTRY_TITLE = "UI & Patches"
+private const val GBOARD_PATCHES_ENTRY_KEY = "gboard_patches_entry"
 private const val HEADER_PREFERENCE_TAG =
     "com.google.android.libraries.inputmethod.settings.widget.HeaderPreference"
 private const val RATE_US_PREFERENCE_TAG =
@@ -21,12 +22,12 @@ private val SETTINGS_XML_PATHS = listOf(
 )
 
 /**
- * Registers ColorOs17SettingsActivity in AndroidManifest.xml and injects a non-colliding
- * "ColorOS 17 UI" entry in Gboard's Settings menu (works standalone AND alongside
- * jasonwu1994/Gboard-patches' "Patches" entry and "Package Rename").
+ * Registers ColorOs17SettingsActivity in AndroidManifest.xml and injects a single unified
+ * "UI & Patches" entry in Gboard's Settings menu, folding jasonwu1994/Gboard-patches' separate
+ * "Patches" entry into the unified hub while keeping its activity registered as a sub-setting.
  */
 internal val colorOs17SettingsResourcePatch = patch(
-    description = "Registers the ColorOS 17 UI Settings screen inside Gboard Settings.",
+    description = "Registers the unified UI & Patches Settings screen inside Gboard Settings.",
 ) {
     compatibleWith(Constants.COMPATIBILITY_GBOARD)
 
@@ -35,7 +36,7 @@ internal val colorOs17SettingsResourcePatch = patch(
     }
 
     finalize {
-        // Re-sync targetPackage in case Package Rename ran between execute and finalize.
+        // Re-sync targetPackage after Package Rename and remove any duplicate "Patches" entry.
         syncIntentTargetPackage()
     }
 }
@@ -61,7 +62,7 @@ private fun applySettingsInjection() {
         SETTINGS_XML_PATHS.forEach { xmlPath ->
             try {
                 document(xmlPath).use { settingsDoc ->
-                    injectSettingsEntry(settingsDoc, packageName)
+                    applyColorOs17SettingsEntry(settingsDoc, packageName)
                 }
             } catch (_: Throwable) {
                 // Legacy settings XML may be absent on some builds; ignore cleanly.
@@ -70,21 +71,21 @@ private fun applySettingsInjection() {
     }
 }
 
-private fun syncIntentTargetPackage() {
+internal fun syncIntentTargetPackage() {
     val currentPkg = document("AndroidManifest.xml").use { manifestDoc ->
         manifestDoc.documentElement.getAttribute("package").ifBlank { Constants.GBOARD_PACKAGE_NAME }
     }
     SETTINGS_XML_PATHS.forEach { xmlPath ->
         try {
             document(xmlPath).use { settingsDoc ->
-                injectSettingsEntry(settingsDoc, currentPkg)
+                applyColorOs17SettingsEntry(settingsDoc, currentPkg)
             }
         } catch (_: Throwable) {
         }
     }
 }
 
-private fun injectSettingsEntry(doc: Document, packageName: String) {
+internal fun applyColorOs17SettingsEntry(doc: Document, packageName: String) {
     val root = doc.documentElement
     val allEntries = root.childElements().flatMap { parent ->
         if (parent.tagName == "androidx.preference.PreferenceCategory") {
@@ -93,6 +94,11 @@ private fun injectSettingsEntry(doc: Document, packageName: String) {
             sequenceOf(parent)
         }
     }.toList()
+
+    // Consolidate: remove the separate "Patches" top-level row (it stays reachable inside UI & Patches).
+    allEntries.filter { it.androidAttr("key") == GBOARD_PATCHES_ENTRY_KEY }.forEach { duplicate ->
+        duplicate.parentNode?.removeChild(duplicate)
+    }
 
     val footer = root.childElements().firstOrNull {
         it.tagName == "com.android.settingslib.widget.FooterPreference"

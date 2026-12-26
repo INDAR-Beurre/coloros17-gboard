@@ -36,6 +36,16 @@ public final class OfflineSettings {
     private final int primary, accent;
     private final Runnable refresh = this::refresh;
 
+    public static String summary(Context context) {
+        File dir = OfflineRambler.directory(context);
+        SpeechPack pack = SpeechPack.installed(dir);
+        if (pack == null) {
+            return "Download offline pack (EN/DE/FR) · Rambler options";
+        }
+        boolean local = OfflineRambler.preferLocal(dir).exists();
+        return pack.label + (local ? " · On-device preferred" : " · Ready offline");
+    }
+
     public OfflineSettings(Activity activity, LinearLayout card, boolean dark, int accent) {
         this.activity = activity;
         directory = OfflineRambler.directory(activity);

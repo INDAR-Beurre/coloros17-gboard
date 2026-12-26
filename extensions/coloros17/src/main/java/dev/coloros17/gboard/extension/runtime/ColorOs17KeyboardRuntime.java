@@ -41,6 +41,7 @@ import dev.coloros17.gboard.extension.blur.ColorOs17BlurController;
 import dev.coloros17.gboard.extension.drawable.CouiActionKeyDrawable;
 import dev.coloros17.gboard.extension.drawable.CouiGlassKeyDrawable;
 import dev.coloros17.gboard.extension.drawable.CouiVectorIcons;
+import dev.coloros17.gboard.extension.glass.GlassGroundDrawable;
 import dev.coloros17.gboard.extension.motion.DampedSpringEngine;
 import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
 import dev.coloros17.gboard.extension.theme.ColorOs17Palette;
@@ -210,7 +211,10 @@ public final class ColorOs17KeyboardRuntime {
             Context context = panelView.getContext();
             if (!ColorOs17Prefs.isUserUnlocked(context)) return;
             ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(context);
-            if (!cfg.enabled) return;
+            if (!cfg.enabled) {
+                restorePanelTreeRecursive(panelView);
+                return;
+            }
 
             ColorOs17Palette palette = ColorOs17Palette.resolve(context, cfg);
             float density = context.getResources().getDisplayMetrics().density;
@@ -233,6 +237,19 @@ public final class ColorOs17KeyboardRuntime {
                 stylePanelTreeRecursive(vg, palette, cfg, tf, density, lineAlpha, glowAlpha);
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static void restorePanelTreeRecursive(View view) {
+        if (view == null) return;
+        Drawable bg = view.getBackground();
+        if (bg instanceof CouiGlassKeyDrawable glass) {
+            view.setBackground(glass.getOriginal());
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0, c = group.getChildCount(); i < c; i++) {
+                restorePanelTreeRecursive(group.getChildAt(i));
+            }
         }
     }
 
@@ -266,6 +283,7 @@ public final class ColorOs17KeyboardRuntime {
                                 cur, CouiGlassKeyDrawable.ROLE_CHIP, density, inset, origPad, hasPad);
                         child.setBackground(glass);
                     }
+                    glass.setLiquid(palette.liquid);
                     glass.updateStyle(
                             palette.chipFill,
                             palette.modifierActivatedFill,
@@ -364,14 +382,14 @@ public final class ColorOs17KeyboardRuntime {
      */
     private static void applyKeyDefaultsOnce(Context context) {
         SharedPreferences own = ColorOs17Prefs.prefs(context);
-        if (own == null || own.getBoolean("key_defaults_applied", false)) return;
+        if (own == null || own.getBoolean(ColorOs17Prefs.KEY_KEYS_ADJUSTED, false)) return;
         context.createDeviceProtectedStorageContext()
                 .getSharedPreferences(context.getPackageName() + "_preferences", Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean("show_emoji_switch_key", false)
                 .putBoolean("show_language_switch_key", false)
                 .apply();
-        own.edit().putBoolean("key_defaults_applied", true).apply();
+        own.edit().putBoolean(ColorOs17Prefs.KEY_KEYS_ADJUSTED, true).apply();
     }
 
     public static void onInputViewDetached(View inputView) {
@@ -644,6 +662,7 @@ public final class ColorOs17KeyboardRuntime {
             state.structureDirty = false;
         }
         applyTargets(root, state, cfg, palette, density);
+        if (palette.liquid) state.blurController.setCalm(calmGround(root, state), palette.dark, cfg.version);
 
         state.keyboardRoot = new WeakReference<>(root);
         state.appliedConfigVersion = cfg.version;
@@ -655,6 +674,24 @@ public final class ColorOs17KeyboardRuntime {
         state.appliedRootW = root.getWidth();
         state.appliedRootH = root.getHeight();
         state.wasApplied = true;
+    }
+
+    /** The part of the picture without keys on it: the toolbar, or all of an emoji or clipboard page. */
+    private static float calmGround(View root, SessionState state) {
+        int keys = 0;
+        for (int i = 0, n = state.targets.size(); i < n; i++) {
+            if ((state.targets.get(i).kind & (KIND_LETTER_KEY | KIND_MODIFIER_KEY)) != 0) keys++;
+        }
+        if (keys < 8) return GlassGroundDrawable.WHOLE;
+        View header = state.mainHeaderArea != null ? state.mainHeaderArea.get() : null;
+        if (header == null) return 0;
+        float bottom = header.getHeight();
+        for (View at = header; at != root; ) {
+            bottom += at.getTop();
+            if (!(at.getParent() instanceof View next)) return 0;
+            at = next;
+        }
+        return bottom + 8 * root.getResources().getDisplayMetrics().density;
     }
 
     private static void discoverTargets(View inputView, View root, SessionState state) {
@@ -723,7 +760,9 @@ public final class ColorOs17KeyboardRuntime {
         if (clsName.endsWith(".EmojiPickerBodyRecyclerView")) {
             state.emojiList = new WeakReference<>(view);
             // The list ends in the middle of a row. Fade it there instead of slicing faces in half.
-            if (state.palette != null) {
+            if (state.palette != null && state.palette.liquid) {
+                view.setForeground(null);
+            } else if (state.palette != null) {
                 int fill = state.palette.panelFill;
                 android.graphics.drawable.GradientDrawable fade = new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
@@ -1829,6 +1868,7 @@ public final class ColorOs17KeyboardRuntime {
             clearRedundantForeground(view, state);
         }
 
+        glass.setLiquid(palette.liquid);
         glass.updateStyle(
                 fillArgb,
                 activatedFillArgb,
@@ -1923,6 +1963,7 @@ public final class ColorOs17KeyboardRuntime {
                     img.setImageDrawable(glass);
                     img.setScaleType(ImageView.ScaleType.FIT_XY);
                 }
+                glass.setLiquid(palette.liquid);
                 glass.updateStyle(
                         palette.letterKeyFill,
                         palette.modifierActivatedFill,
@@ -1951,6 +1992,7 @@ public final class ColorOs17KeyboardRuntime {
                     }
                     view.setBackground(glass);
                 }
+                glass.setLiquid(palette.liquid);
                 glass.updateStyle(
                         palette.letterKeyFill,
                         palette.modifierActivatedFill,
@@ -1979,6 +2021,7 @@ public final class ColorOs17KeyboardRuntime {
                 img.setImageDrawable(action);
                 img.setScaleType(ImageView.ScaleType.FIT_XY);
             }
+            action.setLiquid(palette.liquid);
             action.updateStyle(
                     palette.enterAccent,
                     PILL_RADIUS,
@@ -2007,6 +2050,7 @@ public final class ColorOs17KeyboardRuntime {
                 }
                 view.setBackground(action);
             }
+            action.setLiquid(palette.liquid);
             action.updateStyle(
                     palette.enterAccent,
                     PILL_RADIUS,

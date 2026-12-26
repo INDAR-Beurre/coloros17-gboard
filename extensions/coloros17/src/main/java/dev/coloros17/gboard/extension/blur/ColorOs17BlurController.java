@@ -27,6 +27,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import dev.coloros17.gboard.extension.drawable.CouiPanelContourDrawable;
 import dev.coloros17.gboard.extension.drawable.SafeBlurLayerDrawable;
+import dev.coloros17.gboard.extension.glass.GlassGroundDrawable;
+import dev.coloros17.gboard.extension.glass.GlassTone;
+import dev.coloros17.gboard.extension.glass.LiquidGlass;
 import dev.coloros17.gboard.extension.theme.ColorOs17Palette;
 import dev.coloros17.gboard.extension.theme.ColorOs17Prefs;
 
@@ -80,6 +83,12 @@ public final class ColorOs17BlurController {
     private int navBlurRadius = -1;
     private boolean navStripJoined;
 
+    // Liquid Glass
+    private GlassGroundDrawable picture, pictureStrip;
+    private View pictureRoot;
+    private Drawable pictureOriginal;
+    private float calmTo;
+
     private boolean coexistingWithExternalBlur;
     private boolean firstCommitScheduled;
     private boolean blurSupported;
@@ -95,6 +104,7 @@ public final class ColorOs17BlurController {
     public boolean holds(View root) {
         if (coexistingWithExternalBlur) return true;
         Drawable background = root.getBackground();
+        if (picture != null) return background == picture;
         return background != null && (background == compositeBackground || background == panelTintDrawable)
                 && blurSupported == isCrossWindowBlurSupported(root.getContext());
     }
@@ -138,6 +148,11 @@ public final class ColorOs17BlurController {
 
         // Check if jasonwu1994's Frosted Glass already owns the background blur layer.
         Drawable currentBg = keyboardRoot.getBackground();
+        if (palette.liquid) {
+            applyPicture(inputView, keyboardRoot, isDocked, cfg, palette, density);
+            return;
+        }
+        clearPicture();
         boolean externalBlur = isExternalFrostedBackground(currentBg);
         coexistingWithExternalBlur = externalBlur;
 
@@ -188,6 +203,73 @@ public final class ColorOs17BlurController {
 
         // Apply the top panel contour rim overlay in both standalone and coexisting modes.
         updatePanelContourOverlay(keyboardRoot, w, h, topRadius, cfg, palette, density);
+    }
+
+    /** Liquid Glass: a picture takes the place of the live blur, and runs on behind the system's buttons. */
+    private void applyPicture(View inputView, View root, boolean isDocked, ColorOs17Prefs.Config cfg,
+            ColorOs17Palette palette, float density) {
+        if (picture == null || pictureRoot != root) {
+            clearAll();
+            pictureRoot = root;
+            pictureOriginal = root.getBackground();
+            originalRootOutlineProvider = root.getOutlineProvider();
+            originalRootClipToOutline = root.getClipToOutline();
+            picture = new GlassGroundDrawable(root, density);
+        }
+        boolean join = isDocked && cfg.seamlessNavBar;
+        int under = join && inputView != null ? inputView.getPaddingBottom() : 0;
+        LiquidGlass.prepare(root.getContext(), root, under, cfg.effectiveGlass(root.getContext()));
+        int fallback = GlassTone.readable(LiquidGlass.average(), palette.dark);
+        if (root.getBackground() != picture) {
+            // Keep Gboard's padding: a background without any would reset it.
+            root.setBackground(picture);
+        }
+        picture.update(calmTo, fallback, palette.configVersion);
+
+        if (under > 0) {
+            Rect next = new Rect(0, inputView.getHeight() - under, inputView.getWidth(), inputView.getHeight());
+            if (pictureStrip == null || navInputView != inputView) {
+                clearNavigationStrip();
+                navInputView = inputView;
+                navOriginalWillNotDraw = inputView.willNotDraw();
+                pictureStrip = new GlassGroundDrawable(inputView, density);
+                inputView.getOverlay().add(pictureStrip);
+            }
+            if (!inputView.willNotDraw()) inputView.setWillNotDraw(true);
+            pictureStrip.setBounds(next);
+            pictureStrip.update(0, fallback, palette.configVersion);
+        } else {
+            clearNavigationStrip();
+        }
+        Window window = resolveWindow(inputView);
+        if (join && window != null) joinNavigation(window, under > 0 ? Color.TRANSPARENT : fallback, !palette.dark);
+        else restoreNavigation();
+
+        float top = cfg.panelCornerDp * density, bottom = isDocked ? 0f : top;
+        applyRoundedClipOutline(root, top, bottom);
+        updatePanelContourOverlay(root, root.getWidth(), root.getHeight(), top, cfg, palette, density);
+    }
+
+    /** How far down icons and suggestions lie on the picture itself, without a key under them. */
+    public void setCalm(float to, boolean lightInk, int version) {
+        calmTo = to;
+        if (picture != null) picture.update(to, GlassTone.readable(LiquidGlass.average(), lightInk), version);
+    }
+
+    private void clearPicture() {
+        if (picture == null) return;
+        View root = pictureRoot;
+        clearNavigationStrip();
+        restoreNavigation();
+        if (root.getBackground() == picture) root.setBackground(pictureOriginal);
+        if (root.getOutlineProvider() instanceof PanelClipOutlineProvider) {
+            root.setOutlineProvider(originalRootOutlineProvider);
+            root.setClipToOutline(originalRootClipToOutline);
+        }
+        picture = null;
+        pictureRoot = null;
+        pictureOriginal = null;
+        LiquidGlass.release();
     }
 
     private void applyRootGlassBackground(
@@ -478,6 +560,7 @@ public final class ColorOs17BlurController {
     public void clearAll() {
         restoreNavigation();
         clearPanelContourOverlay();
+        clearPicture();
         clearNavigationStrip();
         restoreRootBackgroundIfOwned();
         coexistingWithExternalBlur = false;
@@ -498,7 +581,9 @@ public final class ColorOs17BlurController {
     private void clearNavigationStrip() {
         if (navInputView != null) {
             try {
-                if (navOverlayDrawable != null) {
+                if (pictureStrip != null) {
+                    navInputView.getOverlay().remove(pictureStrip);
+                } else if (navOverlayDrawable != null) {
                     navInputView.getOverlay().remove(navOverlayDrawable);
                 } else if (navTintDrawable != null) {
                     navInputView.getOverlay().remove(navTintDrawable);
@@ -514,6 +599,7 @@ public final class ColorOs17BlurController {
             } catch (Throwable ignored) {
             }
         }
+        pictureStrip = null;
         navInputView = null;
         navWindowToken = null;
         navOverlayDrawable = null;

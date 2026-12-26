@@ -83,6 +83,12 @@ internal fun applyGboardPatchesSettings(
                 sequenceOf(parent)
             }
         }.toList()
+        if (candidateEntries.any { it.androidAttribute("key") == UNIFIED_UI_PATCHES_ENTRY_KEY }) {
+            // The unified "UI & Patches" hub already links to GboardPatchesSettingsActivity.
+            candidateEntries.filter { it.androidAttribute("key") == PATCHES_SETTINGS_ENTRY_KEY }
+                .forEach { duplicate -> duplicate.parentNode?.removeChild(duplicate) }
+            return@forEach
+        }
         val footerPreference = root.childElements().firstOrNull {
             it.tagName == "com.android.settingslib.widget.FooterPreference"
         }
@@ -159,6 +165,7 @@ internal const val GBOARD_PATCHES_SETTINGS_PROVIDER_CLASS =
     "dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsProvider"
 internal const val GBOARD_PATCHES_SETTINGS_PROVIDER_AUTHORITY_SUFFIX = ".gboard_patches"
 private const val PATCHES_SETTINGS_ENTRY_KEY = "gboard_patches_entry"
+private const val UNIFIED_UI_PATCHES_ENTRY_KEY = "coloros17_ui_settings_entry"
 private const val PATCHES_SETTINGS_ENTRY_TITLE = "Patches"
 private const val HEADER_PREFERENCE_TAG =
     "com.google.android.libraries.inputmethod.settings.widget.HeaderPreference"

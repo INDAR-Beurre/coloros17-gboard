@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T18:51:38Z",
-  "description": "Removes the separate emoji key so the space bar is wider (emoji stay on the comma key, and both keys can be turned back on in Gboard's Preferences). The Enter key is fully rounded and the period is centered.",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.5.2/patches-1.5.2.mpp",
+  "created_at": "2026-12-26T22:42:00Z",
+  "description": "Adds a unified UI & Patches settings hub with large sub-settings pages and a 3-way keyboard UI switcher: Default Gboard UI, ColorOS 17 UI, and Panta-style Liquid Glass (with real edge refraction, 7 built-in scenes plus custom photos, all-language support, and Rambler voice light bar integration).",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.6.0/patches-1.6.0.mpp",
   "signature_download_url": "",
-  "version": "1.5.2"
+  "version": "1.6.0"
 }

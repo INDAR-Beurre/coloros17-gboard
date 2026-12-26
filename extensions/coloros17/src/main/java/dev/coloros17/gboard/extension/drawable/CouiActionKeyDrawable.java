@@ -11,6 +11,7 @@ import dev.coloros17.gboard.extension.shader.GlowPaint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 
+import dev.coloros17.gboard.extension.glass.LiquidGlass;
 import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
 import dev.coloros17.gboard.extension.shader.CouiSpotlightShader;
 
@@ -33,6 +34,7 @@ public final class CouiActionKeyDrawable extends Drawable {
     private float lineAlpha;
     private boolean dark;
     private int configVersion;
+    private boolean liquid;
 
     private boolean isPressed;
     private boolean spotlightDriven;
@@ -85,6 +87,13 @@ public final class CouiActionKeyDrawable extends Drawable {
         this.dark = dark;
         this.configVersion = configVersion;
         clipW = -1;
+        invalidateSelf();
+    }
+
+    /** Draws this surface as Liquid Glass instead of frosted ColorOS glass. */
+    public void setLiquid(boolean liquid) {
+        if (this.liquid == liquid) return;
+        this.liquid = liquid;
         invalidateSelf();
     }
 
@@ -179,6 +188,15 @@ public final class CouiActionKeyDrawable extends Drawable {
         int saved = canvas.save();
         try {
             canvas.translate(left, top);
+            if (liquid) {
+                float lit = spotlightDriven ? spotlightProgress : Math.max(spotlightProgress, isPressed ? 0.7f : 0f);
+                float tx = hotspotX >= 0f ? Math.max(0f, Math.min(w, hotspotX - left)) : w * 0.5f;
+                float ty = hotspotY >= 0f ? Math.max(0f, Math.min(h, hotspotY - top)) : h * 0.5f;
+                // Colored glass: a little of the picture still shines through.
+                LiquidGlass.draw(canvas, this, left, top, w, h, radius, density,
+                        accentColor & 0x00FFFFFF | 0xE0000000, lit, tx, ty, bitmapPaint.getAlpha());
+                return;
+            }
             // STYLE_ACTION gives the Enter key its own sheen, as the original look had.
             CouiContourShaderEngine.drawHardwareOrCached(
                     canvas, bitmapPaint, w, h, radius, radius, density,

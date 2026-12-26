@@ -11,6 +11,7 @@ import dev.coloros17.gboard.extension.shader.GlowPaint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 
+import dev.coloros17.gboard.extension.glass.LiquidGlass;
 import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
 import dev.coloros17.gboard.extension.shader.CouiSpotlightShader;
 
@@ -45,6 +46,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
     private boolean dark;
     private int shadowColor;
     private int configVersion;
+    private boolean liquid;
 
     private boolean isActivated;
     private boolean isPressed;
@@ -125,6 +127,13 @@ public final class CouiGlassKeyDrawable extends Drawable {
         this.shadowColor = shadowColor;
         this.configVersion = configVersion;
         clipW = -1;
+        invalidateSelf();
+    }
+
+    /** Draws this surface as Liquid Glass instead of frosted ColorOS glass. */
+    public void setLiquid(boolean liquid) {
+        if (this.liquid == liquid) return;
+        this.liquid = liquid;
         invalidateSelf();
     }
 
@@ -269,6 +278,20 @@ public final class CouiGlassKeyDrawable extends Drawable {
         int saved = canvas.save();
         canvas.translate(left, top);
         try {
+            if (liquid) {
+                float lit = spotlightDriven ? spotlightProgress : Math.max(spotlightProgress, isPressed ? 0.7f : 0f);
+                float tx = hotspotX >= 0f ? Math.max(0f, Math.min(w, hotspotX - left)) : w * 0.5f;
+                float ty = hotspotY >= 0f ? Math.max(0f, Math.min(h, hotspotY - top)) : h * 0.5f;
+                // Light from a key pressed next to this one.
+                if (lit <= 0.005f && neighborGlowProgress > 0.004f) {
+                    lit = neighborGlowProgress * 0.45f;
+                    tx = neighborLightX - left;
+                    ty = neighborLightY - top;
+                }
+                LiquidGlass.draw(canvas, this, left, top, w, h, effRadius, density, baseFill,
+                        lit, tx, ty, bitmapPaint.getAlpha());
+                return;
+            }
             CouiContourShaderEngine.drawHardwareOrCached(
                     canvas, bitmapPaint, w, h, effRadius, effRadius, density, style, baseFill,
                     drawLineAlpha, drawGlowAlpha, dark, shadowColor);

@@ -201,8 +201,9 @@ public final class ColorOs17PopupRuntime {
             }
 
             // Pure minimal monochrome surface (zero wallpaper/purple color cast)
-            int monoFill = palette.dark ? 0xF2232326 : 0xFAFFFFFF;
-            int monoActive = palette.dark ? 0xFF3A3A3E : 0xFFE5E6E8;
+            int monoFill = palette.liquid ? palette.popupFill : palette.dark ? 0xF2232326 : 0xFAFFFFFF;
+            int monoActive = palette.liquid ? palette.modifierActivatedFill : palette.dark ? 0xFF3A3A3E : 0xFFE5E6E8;
+            glass.setLiquid(palette.liquid);
             float lineAlpha = cfg.contourEnabled && cfg.keyContourEnabled
                     ? (palette.dark ? palette.keyContourLineAlpha * 0.85f : 0.25f)
                     : 0f;
