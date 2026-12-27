@@ -93,7 +93,14 @@ public final class LiquidGlass {
             // Continuous outward normal through the rounded corners
             + "  float b = max(1.0, bezel);\n"
             + "  float2 v = max(abs(q) - h + min(m, max(b, 1.23 * r)), 0.0);\n"
-            + "  float2 n = sign(q) * v / max(length(v), 0.0001);\n"
+            + "  float2 nb = sign(q) * v / max(length(v), 0.0001);\n"
+            // A rounded dome normal curves the whole face. The boundary normal takes over near
+            // the silhouette, keeping the corners continuous without producing flat prism facets.
+            + "  float2 nd = sign(q) * pow(abs(q) / max(h - 0.12 * px, float2(1.0)), float2(1.65));\n"
+            + "  nd /= max(length(nd), 0.0001);\n"
+            + "  float edgeMix = 1.0 - smoothstep(0.0, max(b * 0.82, 1.0), -d);\n"
+            + "  float2 n = mix(nd, nb, edgeMix * 0.46);\n"
+            + "  n /= max(length(n), 0.0001);\n"
             // Cubic superellipse z = (1 - t^3)^(1/3) and Snell's law, n = 1.5
             + "  float t = clamp(1.0 + d / b, 0.0, 0.995);\n"
             + "  float t3 = t * t * t;\n"
@@ -103,7 +110,7 @@ public final class LiquidGlass {
             + "  float si = t * t * inv, ci = z2 * inv;\n"
             + "  float st = si / 1.5, ct = sqrt(1.0 - st * st);\n"
             + "  float slope = (si * ct - ci * st) / max(ci * ct + si * st, 0.001);\n"
-            + "  float shift = min(1.65 * m, slope * (1.88 + 0.48 * z) * b * bend);\n"
+            + "  float shift = min(1.42 * m, slope * (1.80 + 0.42 * z) * b * bend);\n"
             + "  float2 delta = (p - touch.xy) / max(touch.w, 1.0);\n"
             + "  float falloff = exp(-dot(delta, delta));\n"
             + "  float2 drag = clamp(touch.xy - p, -m, m) * (0.18 * pull * falloff);\n"
@@ -225,7 +232,12 @@ public final class LiquidGlass {
               float4 shade = float4(0.0, 0.0, 0.0, min(sh,1.0));
               if (aa <= 0.0) return half4(shade * optics.w);
               float2 v = max(abs(q) - h + min(m, max(b, 1.18 * r)), 0.0);
-              float2 n = sign(q) * v / max(length(v), 0.0001);
+              float2 nb = sign(q) * v / max(length(v), 0.0001);
+              float2 nd = sign(q) * pow(abs(q) / max(h - 0.12 * px, float2(1.0)), float2(1.65));
+              nd /= max(length(nd), 0.0001);
+              float edgeMix = 1.0 - smoothstep(0.0, max(b * 0.82, 1.0), -d);
+              float2 n = mix(nd, nb, edgeMix * 0.46);
+              n /= max(length(n), 0.0001);
               float t = clamp(1.0 + d / b, 0.0, 0.998);
               float z = pow(1.0 - t*t*t, 0.33333333);
               float inv = inversesqrt(sq(t*t) + sq(z*z));
@@ -236,7 +248,7 @@ public final class LiquidGlass {
               float falloff = exp(-dot(delta,delta));
               float pulse = touch.z * falloff;
               float pull = scene.w * falloff;
-              float shift = min(2.1*m, slope * b * (2.4 + 0.55*pull) * scene.z);
+              float shift = min(1.72*m, slope * b * (2.05 + 0.55*pull) * scene.z);
               float2 drag = clamp(touch.xy - p, -m, m) * (0.22 * pull);
               float2 uv = (scene.xy + p - n * shift + drag) / px;
               // Broad reflected window crossed by narrower strips of light.
@@ -846,7 +858,7 @@ public final class LiquidGlass {
             int filmColor, float veil, float guard, boolean plainKey, boolean isPopup,
             float press, float touchX, float touchY, int alpha, Look l) {
         RuntimeShader s = opticalShader(isPopup);
-        float bezel = Math.max(1f, Math.min(m * 0.94f, Math.min(m * 0.74f, 11.5f * density) * l.rim));
+        float bezel = Math.max(1f, Math.min(m * 0.94f, Math.min(m * 0.80f, 16.5f * density) * l.rim));
         float room = 4f * density;
         s.setFloatUniform("org", ox, oy);
         s.setFloatUniform("size", w, h);
@@ -856,7 +868,7 @@ public final class LiquidGlass {
         s.setFloatUniform("bend", l.bend);
         s.setFloatUniform("pull", press * l.pull);
         s.setFloatUniform("fringe", l.tier == ColorOs17Prefs.TIER_FULL ? l.fringe : 0f);
-        s.setFloatUniform("shine", l.shine);
+        s.setFloatUniform("shine", Math.min(1.35f, l.shine * 1.12f));
         s.setFloatUniform("vibrancy", l.vibrancy);
         s.setFloatUniform("magnify", Math.min(0.20f, l.magnify + 0.035f * press * l.pull));
         s.setFloatUniform("room", room);
@@ -994,7 +1006,7 @@ public final class LiquidGlass {
         float m = Math.min(w, h) * 0.5f;
         float bevel = Math.max(1f, Math.min(
                 m * 0.88f,
-                Math.min(m * 0.76f, 11f * density) * bevelScale));
+                Math.min(m * 0.82f, 15.5f * density) * bevelScale));
         float room = 3.5f * density;
         float pressed = Math.max(0f, Math.min(1f, press));
 
