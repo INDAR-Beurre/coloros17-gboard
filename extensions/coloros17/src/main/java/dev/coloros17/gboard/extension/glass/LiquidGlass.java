@@ -67,7 +67,7 @@ public final class LiquidGlass {
     private static final String OPTICAL_SHADER = ""
             + "uniform shader pic;\n"
             + "uniform float2 org, size;\n"
-            + "uniform float radius, px, bezel, bend, fringe, shine;\n"
+            + "uniform float radius, px, bezel, bend, fringe, shine, pull;\n"
             + "uniform float vibrancy, magnify, room, alpha, live, dark;\n"
             + "uniform float4 touch;\n"
             + "layout(color) uniform half4 film;\n"
@@ -104,7 +104,10 @@ public final class LiquidGlass {
             + "  float st = si / 1.5, ct = sqrt(1.0 - st * st);\n"
             + "  float slope = (si * ct - ci * st) / max(ci * ct + si * st, 0.001);\n"
             + "  float shift = min(1.65 * m, slope * (1.88 + 0.48 * z) * b * bend);\n"
-            + "  float2 uv = org + p - q * magnify * min(1.0, 2.0 * m / max(h.x, h.y)) - n * shift;\n"
+            + "  float2 delta = (p - touch.xy) / max(touch.w, 1.0);\n"
+            + "  float falloff = exp(-dot(delta, delta));\n"
+            + "  float2 drag = clamp(touch.xy - p, -m, m) * (0.18 * pull * falloff);\n"
+            + "  float2 uv = org + p - q * magnify * min(1.0, 2.0 * m / max(h.x, h.y)) - n * shift + drag;\n"
             // Confined spectral dispersion along the curved glass bezel
             + "  float3 c = float3(pic.eval(uv).rgb);\n"
             + "  if (fringe > 0.0 && shift > 0.25) {\n"
@@ -120,7 +123,7 @@ public final class LiquidGlass {
             + "  c = mix(c, float3(film.rgb), mix(veil, guard, readability));\n"
             // Razor-thin directional Fresnel hairline (vanishes on neutral sides)
             + "  float l = dot(n, float2(-0.56, -0.82849));\n"
-            + "  float lobes = sq(sq(sq(abs(l)))) * (l > 0.0 ? 1.0 : 0.63);\n"
+            + "  float lobes = sq(sq(abs(l))) * (l > 0.0 ? 1.0 : 0.68);\n"
             + "  float f = 1.0 - ci;\n"
             + "  float fres = 0.04 + 0.96 * f * sq(sq(f));\n"
             + "  float hair = 1.0 - smoothstep(0.0, max(1.3, 0.78 * px), -d);\n"
@@ -130,10 +133,23 @@ public final class LiquidGlass {
             + "  float shoulder = exp(-sq((t - 0.91) / 0.068));\n"
             + "  c *= 1.0 - shoulder * (0.093 + 0.072 * max(l, 0.0));\n"
             // Interactive finger light bloom
-            + "  float2 delta = (p - touch.xy) / max(touch.w, 1.0);\n"
-            + "  float glow = touch.z * exp(-dot(delta, delta)) * (0.07 + 0.22 * t3);\n"
-            + "  float k = clamp(shine * (glint + 0.135 * gathering) + glow, 0.0, 0.92);\n"
+            + "  float glow = touch.z * falloff * (0.065 + 0.28 * t3);\n"
+            // Reflected skylight sweeps across the crown, with a second, narrow line on the exit edge.
+            + "  float2 dome = q / max(h, float2(1.0));\n"
+            + "  float arc = dome.y + 0.74 - 0.19 * dome.x * dome.x + 0.09 * dome.x;\n"
+            + "  float sky = exp(-sq(arc / 0.15)) * (1.0 - t3) * (1.0 - 0.58 * abs(dome.x));\n"
+            + "  float focus = exp(-sq((t - 0.79) / 0.060)) * max(-l, 0.0);\n"
+            + "  float k = clamp(shine * (glint + 0.16 * gathering + 0.19 * focus + 0.095 * sky) + glow, 0.0, 0.94);\n"
             + "  c = mix(c, float3(1.0), k);\n"
+            // A refracted stripe may cross a label even if the original sample grid was safe.
+            // Guard only the ink area after refraction, leaving the curved rim clear.
+            + "  if (autoInk > 0.5 && live < 0.5) {\n"
+            + "    float y = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
+            + "    float distanceToInk = dark > 0.5 ? 1.0 - y : y;\n"
+            + "    float floorY = dark > 0.5 ? 0.59 : 0.57;\n"
+            + "    float lift = max(0.0, floorY - distanceToInk) / max(0.001, 1.0 - distanceToInk);\n"
+            + "    c = mix(c, float3(1.0 - dark), lift * readability);\n"
+            + "  }\n"
             + "  float cover = 1.0;\n"
             + "  float3 rgb = c;\n"
             // Live Silk premultiplied-alpha correction over the translucent sheet
@@ -184,7 +200,7 @@ public final class LiquidGlass {
     private static final String SCREEN_GLASS_SHADER = """
             uniform float2 size, face;
             uniform float4 geom, optics, touch;
-            uniform float3 scene;
+            uniform float4 scene;
             layout(color) uniform half4 film;
             float sq(float x) { return x*x; }
             float sd(float2 q, float2 h, float r) {
@@ -217,12 +233,15 @@ public final class LiquidGlass {
               float st = si / 1.5, ct = sqrt(1.0 - st*st);
               float slope = (si*ct - ci*st) / max(ci*ct + si*st, 0.001);
               float2 delta = (p - touch.xy) / max(touch.w, 1.0);
-              float pulse = touch.z * exp(-dot(delta,delta));
-              float shift = min(2.1*m, slope * b * (2.4 + 0.55*pulse) * scene.z);
-              float2 uv = (scene.xy + p - n * shift) / px;
+              float falloff = exp(-dot(delta,delta));
+              float pulse = touch.z * falloff;
+              float pull = scene.w * falloff;
+              float shift = min(2.1*m, slope * b * (2.4 + 0.55*pull) * scene.z);
+              float2 drag = clamp(touch.xy - p, -m, m) * (0.22 * pull);
+              float2 uv = (scene.xy + p - n * shift + drag) / px;
               // Broad reflected window crossed by narrower strips of light.
-              float phase = dot(uv,float2(0.118,0.074)) + 1.35*sin(0.075*uv.y - 0.037*uv.x);
-              float windowLight = cos(phase) + 0.38*cos(2.23*phase + 0.135*uv.y);
+              float phase = dot(uv,float2(0.062,0.045)) + 1.05*sin(0.047*uv.y - 0.024*uv.x);
+              float windowLight = cos(phase) + 0.26*cos(1.73*phase + 0.072*uv.y);
               float ribbon = smoothstep(0.36,1.28,windowLight);
               float trough = 1.0 - smoothstep(-1.15,-0.18,windowLight);
               float l = clamp(dot(n,float2(-0.56,-0.82849)),-1.0,1.0);
@@ -237,11 +256,15 @@ public final class LiquidGlass {
                          + arc*(0.06 + 0.24*trough) + 0.055*edge));
               float3 spectral = mix(float3(0.34,0.79,1.0),float3(1.0,0.71,0.36),smoothstep(0.68,0.92,t));
               c = coat(c,spectral,optics.y*(0.20*arc + 0.17*shoulder)*(0.28 + ribbon));
-              float caustic = arc*(0.055 + 0.27*back*back + 0.24*ribbon);
-              float glint = hair*(0.08 + 0.82*sq(sq(l)) + 0.17*ribbon);
-              float dome = (1.0 - smoothstep(0.0,0.46,p.y/size.y)) * (1.0 - t);
-              c = coat(c,float3(1.0),optics.x*(caustic + glint + dome*0.09
-                         + 0.27*ribbon*edge*(1.0 - ci)) + pulse*(0.07 + 0.24*edge));
+              float focus = exp(-sq((t - 0.77) / 0.065));
+              float caustic = arc*(0.045 + 0.14*back*back + 0.15*ribbon) + focus*0.29*back;
+              float fresnel = 0.04 + 0.96*sq(sq(1.0 - ci))*(1.0 - ci);
+              float glint = hair*(0.035 + (0.66 + 0.32*fresnel)*sq(sq(l)) + 0.14*ribbon);
+              float2 dome = (q + drag) / max(h, float2(1.0));
+              float crown = dome.y + 0.73 - 0.17*dome.x*dome.x + 0.08*dome.x;
+              float sky = exp(-sq(crown / 0.16)) * (1.0 - t*t*t) * (1.0 - 0.56*abs(dome.x));
+              c = coat(c,float3(1.0),optics.x*(caustic + glint + sky*0.14
+                         + 0.23*ribbon*edge*(1.0 - ci)) + pulse*(0.07 + 0.28*edge));
               return half4(mix(shade,c,aa) * optics.w);
             }
             """;
@@ -256,6 +279,7 @@ public final class LiquidGlass {
     private static int width, height, below;
     private static float footSceneY = -1f;
     private static float sheetAlpha = 0.62f;
+    private static GlassVoicePalette voicePalette;
     private static int average = 0xFF192333;
     private static WeakReference<View> panel = new WeakReference<>(null);
     private static Object keyShader, popKeyShader, mistShader, screenShader;
@@ -321,6 +345,7 @@ public final class LiquidGlass {
         boolean samePicture(Look o) {
             return o != null
                     && live == o.live
+                    && tier == o.tier
                     && appearanceDark == o.appearanceDark
                     && themeSeed == o.themeSeed
                     && picture.equals(o.picture)
@@ -457,13 +482,16 @@ public final class LiquidGlass {
         tiny = samplePixels(softBmp, tinyW, tinyH);
         popTiny = popSoftBmp == softBmp ? tiny : samplePixels(popSoftBmp, tinyW, tinyH);
         average = GlassTone.mean(tiny);
+        voicePalette = GlassVoicePalette.sample(tiny, l.lightInk);
 
         // Per-tile readability tint maps for top & bottom ground mist (opaque picture/silk modes)
         Bitmap topTintBmp = l.live ? null : buildTintBitmap(calmBmp, w, h, effDensity, l);
         Bitmap lowTintBmp = l.live ? null : (lowBmp == calmBmp ? topTintBmp : buildTintBitmap(lowBmp, w, h, effDensity, l));
 
-        // Keep the original detail inside Amber Sky lenses and soften only the gaps.
-        Bitmap ground = GlassPictures.SKY.equals(l.picture) ? blurred(full, 3.5f * effDensity) : full;
+        // Preserve the full-resolution image inside each lens and defocus only the gaps.
+        float gapBlur = GlassPictures.SKY.equals(l.picture) ? 3.5f : isField ? 1.6f : 2.8f;
+        Bitmap ground = l.live || l.tier == ColorOs17Prefs.TIER_SOLID
+                ? full : blurred(full, gapBlur * effDensity);
         sharp = upload(ground);
         lens = softBmp == ground ? sharp : upload(softBmp);
         popLens = popSoftBmp == softBmp ? lens : (popSoftBmp == ground ? sharp : upload(popSoftBmp));
@@ -552,6 +580,7 @@ public final class LiquidGlass {
         sharpShader = lensShader = popLensShader = calmShader = lowShader = topTintShader = lowTintShader = null;
         tiny = popTiny = null;
         paintedLook = null;
+        voicePalette = null;
         MILK_CACHE.clear();
     }
 
@@ -564,6 +593,13 @@ public final class LiquidGlass {
         look = null;
         panel = new WeakReference<>(null);
         footSceneY = -1f;
+    }
+
+    public static GlassVoicePalette voicePalette(Look wanted) {
+        if (wanted.screen()) return GlassVoicePalette.screen(wanted.appearanceDark);
+        if (voicePalette != null && wanted.samePicture(paintedLook)) return voicePalette;
+        // A newly attached IME may request a native light bar before the first layout pass.
+        return GlassVoicePalette.screen(wanted.lightInk);
     }
 
     public static int average() {
@@ -699,7 +735,9 @@ public final class LiquidGlass {
 
         if (explicitTint != 0) {
             filmColor = explicitTint;
-            veil = guard = Color.alpha(explicitTint) / 255f;
+            guard = Color.alpha(explicitTint) / 255f;
+            // Keep the accent behind the glyph and reveal the refracted picture around its rim.
+            veil = role == ScreenGlassStyle.ROLE_ACTION ? guard * 0.62f : guard;
         } else if (l.inkMode == ColorOs17Prefs.INK_CUSTOM) {
             veil = guard = Math.abs(l.glassTone) * 0.90f;
         }
@@ -816,6 +854,7 @@ public final class LiquidGlass {
         s.setFloatUniform("px", density);
         s.setFloatUniform("bezel", bezel);
         s.setFloatUniform("bend", l.bend);
+        s.setFloatUniform("pull", press * l.pull);
         s.setFloatUniform("fringe", l.tier == ColorOs17Prefs.TIER_FULL ? l.fringe : 0f);
         s.setFloatUniform("shine", l.shine);
         s.setFloatUniform("vibrancy", l.vibrancy);
@@ -832,7 +871,11 @@ public final class LiquidGlass {
         s.setFloatUniform("autoInk", l.inkMode == ColorOs17Prefs.INK_AUTO && plainKey ? 1f : 0f);
         GLASS.setAlpha(255);
         GLASS.setShader(s);
-        canvas.drawRect(-room, -room, w + room, h + room, GLASS);
+        try {
+            canvas.drawRect(-room, -room, w + room, h + room, GLASS);
+        } finally {
+            GLASS.setShader(null);
+        }
     }
 
     private static void drawFallbackGlass(
@@ -906,7 +949,7 @@ public final class LiquidGlass {
                 && canvas.isHardwareAccelerated()
                 && !screenShaderFailed) {
             try {
-                drawScreenHardware(canvas, ox, oy, l.bend, w, h, r, density, mat.filmRgb, mat.faceOpacity,
+                drawScreenHardware(canvas, ox, oy, l.bend, l.pull, w, h, r, density, mat.filmRgb, mat.faceOpacity,
                         spec.bevelScale, effShine, effPrism, effShadow, press, spec.pressGlow,
                         touchX, touchY, alpha);
             } catch (RuntimeException failure) {
@@ -932,7 +975,7 @@ public final class LiquidGlass {
 
     @RequiresApi(33)
     private static void drawScreenHardware(
-            Canvas canvas, float ox, float oy, float bend,
+            Canvas canvas, float ox, float oy, float bend, float pull,
             float w, float h,
             float radius, float density,
             int filmRgb, float faceOpacity,
@@ -956,7 +999,7 @@ public final class LiquidGlass {
         float pressed = Math.max(0f, Math.min(1f, press));
 
         s.setFloatUniform("size", w, h);
-        s.setFloatUniform("scene", ox, oy, bend);
+        s.setFloatUniform("scene", ox, oy, bend, pressed * pull);
         s.setFloatUniform("geom", Math.min(radius, m), density, bevel, room);
         s.setFloatUniform("optics", shine, prism, shadow, Math.max(0, Math.min(255, alpha)) / 255f);
         s.setFloatUniform("face", faceOpacity, pressed);

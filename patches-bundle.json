@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-27T12:05:41Z",
-  "description": "Liquid Glass 2.0 adds Amber Sky, a golden canopy and blue sky refracted through clear keys. Screen Glass keeps the live app blur and adds curved reflections with a separate Reflection bend slider. Choose Liquid Glass in Gboard Settings → UI & Patches, then open Liquid Glass settings and select Amber Sky or Screen Glass. Live blur requires device support. The full shader runs on Android 13 and newer.",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v2.0.0/patches-2.0.0.mpp",
+  "created_at": "2026-12-27T13:58:40Z",
+  "description": "Liquid Glass now matches Rambler to the active background. Screen Glass uses a translucent voice bar over the live app blur. Reflections follow touches, Enter catches light from nearby keys and clear keycaps retain sharp detail over softer gaps. Turn off Match Rambler to glass to return to your manual color.",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v2.0.1/patches-2.0.1.mpp",
   "signature_download_url": "",
-  "version": "2.0.0"
+  "version": "2.0.1"
 }

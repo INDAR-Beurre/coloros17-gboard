@@ -98,6 +98,7 @@ public final class ColorOs17Prefs {
     public static final String KEY_SCREEN_BLUR = "screen_glass_blur_px";
     public static final String KEY_SCREEN_PANEL = "screen_glass_panel_pct";
     public static final String KEY_SCREEN_KEYS = "screen_glass_keys_pct";
+    public static final String KEY_SCREEN_PULL = "screen_glass_pull_pct";
     public static final String KEY_SCREEN_BEND = "screen_glass_bend_pct";
     public static final String KEY_SCREEN_BEVEL = "screen_glass_bevel_pct";
     public static final String KEY_SCREEN_SHINE = "screen_glass_shine_pct";
@@ -166,6 +167,8 @@ public final class ColorOs17Prefs {
     public static final String KEY_KEY_CONTOUR = "key_contour";
     public static final String KEY_RAMBLER_MODE = "rambler_bar_mode";
     public static final String KEY_RAMBLER_COLOR = "rambler_bar_color";
+    public static final String KEY_MATCH_GLASS = "rambler_match_glass";
+    public static final int BAR_GLASS = 4;
     public static final int BAR_BLUE = 0;
     public static final int BAR_ENTER = 1;
     public static final int BAR_WALLPAPER = 2;
@@ -622,7 +625,7 @@ public final class ColorOs17Prefs {
                         clamp(sp.getInt(KEY_GLASS_MAGNIFY, DEFAULT_GLASS_MAGNIFY_BY_KIND[kind]), 0, 15) / 100f,
                         clamp(sp.getInt(KEY_GLASS_SHINE, DEFAULT_GLASS_SHINE_BY_KIND[kind]), 0, 200) / 100f,
                         clamp(sp.getInt(KEY_GLASS_GLOW, DEFAULT_GLASS_GLOW), 0, 200) / 100f,
-                        clamp(sp.getInt(KEY_GLASS_PULL, DEFAULT_GLASS_PULL), 0, 200) / 100f,
+                        clamp(sp.getInt(screen ? KEY_SCREEN_PULL : KEY_GLASS_PULL, DEFAULT_GLASS_PULL), 0, 200) / 100f,
                         clamp(sp.getInt(KEY_GLASS_TOP_MIST, DEFAULT_GLASS_TOP_MIST), 0, 28),
                         clamp(sp.getInt(KEY_GLASS_TOP_FADE, DEFAULT_GLASS_TOP_FADE), 0, 90),
                         clamp(sp.getInt(KEY_GLASS_LOW_MIST, DEFAULT_GLASS_LOW_MIST), 0, 28),
@@ -650,7 +653,8 @@ public final class ColorOs17Prefs {
                     sp.getBoolean(KEY_KEY_CONTOUR, true),
                     enterMode,
                     sp.getInt(KEY_ENTER_CUSTOM_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
-                    clamp(sp.getInt(KEY_RAMBLER_MODE, liquid ? BAR_ENTER : BAR_BLUE), BAR_BLUE, BAR_CUSTOM),
+                    liquid && sp.getBoolean(KEY_MATCH_GLASS, true) ? BAR_GLASS
+                            : clamp(sp.getInt(KEY_RAMBLER_MODE, liquid ? BAR_ENTER : BAR_BLUE), BAR_BLUE, BAR_CUSTOM),
                     sp.getInt(KEY_RAMBLER_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
                     sp.getBoolean(KEY_ENTER_MONET_BOOST, true),
                     sp.getBoolean(KEY_SPRING_PRESS, true),

@@ -44,6 +44,8 @@ import dev.coloros17.gboard.extension.drawable.CouiGlassKeyDrawable;
 import dev.coloros17.gboard.extension.drawable.CouiVectorIcons;
 import dev.coloros17.gboard.extension.glass.GlassGroundDrawable;
 import dev.coloros17.gboard.extension.glass.GlassTone;
+import dev.coloros17.gboard.extension.glass.GlassVoicePalette;
+import dev.coloros17.gboard.extension.glass.LiquidGlass;
 import dev.coloros17.gboard.extension.glass.ScreenFrostDrawable;
 import dev.coloros17.gboard.extension.glass.ScreenGlassStyle;
 import dev.coloros17.gboard.extension.motion.DampedSpringEngine;
@@ -96,6 +98,12 @@ public final class ColorOs17KeyboardRuntime {
             Context context = view.getContext();
             ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(context);
             if (!cfg.enabled || cfg.ramblerMode == ColorOs17Prefs.BAR_WALLPAPER) return;
+            if (cfg.glass != null && cfg.ramblerMode == ColorOs17Prefs.BAR_GLASS) {
+                GlassVoicePalette voice = LiquidGlass.voicePalette(cfg.glass);
+                light[0] = dark[0] = voice.glow();
+                light[1] = dark[1] = voice.body();
+                return;
+            }
             int accent = ramblerAccent(context, cfg);
             // The native energy palette may substitute another wallpaper hue for the seed.
             light[1] = dark[1] = accent;
@@ -105,10 +113,13 @@ public final class ColorOs17KeyboardRuntime {
         }
     }
 
-    /** Keep the diamonds neutral. The native shader supplies their opacity and soft edges. */
+    /** The native shader animates the diamonds and supplies their opacity. */
     public static int ramblerSparkleColor(View view, int nativeColor) {
         try {
             ColorOs17Prefs.Config cfg = ColorOs17Prefs.snapshot(view.getContext());
+            if (cfg.enabled && cfg.glass != null && cfg.ramblerMode == ColorOs17Prefs.BAR_GLASS) {
+                return LiquidGlass.voicePalette(cfg.glass).sparkle();
+            }
             if (cfg.enabled && cfg.ramblerMode != ColorOs17Prefs.BAR_WALLPAPER) return Color.WHITE;
         } catch (RuntimeException ignored) {
         }
@@ -117,6 +128,9 @@ public final class ColorOs17KeyboardRuntime {
 
     private static int ramblerAccent(Context context, ColorOs17Prefs.Config cfg) {
         boolean dark = ColorOs17Palette.resolveDarkMode(context, cfg);
+        if (cfg.glass != null && cfg.ramblerMode == ColorOs17Prefs.BAR_GLASS) {
+            return LiquidGlass.voicePalette(cfg.glass).confirm();
+        }
         if (cfg.ramblerMode == ColorOs17Prefs.BAR_CUSTOM) return cfg.ramblerColor;
         if (cfg.ramblerMode == ColorOs17Prefs.BAR_ENTER) {
             if (cfg.enterAccentMode == ColorOs17Prefs.ACCENT_MATCH_KEYS) {

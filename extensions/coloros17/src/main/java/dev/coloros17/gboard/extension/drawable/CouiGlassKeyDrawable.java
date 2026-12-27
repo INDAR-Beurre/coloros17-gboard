@@ -266,7 +266,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
                 ? Math.min(w, h) * 0.5f
                 : cornerRadiusPx;
         int baseFill = (isActivated && activatedFillArgb != 0) ? activatedFillArgb : fillArgb;
-        if (baseFill == Color.TRANSPARENT && !isPressed && spotlightProgress <= 0.005f) {
+        if (!liquid && baseFill == Color.TRANSPARENT && !isPressed && spotlightProgress <= 0.005f) {
             return;
         }
         float drawLineAlpha = (isActivated && activatedFillArgb != 0)

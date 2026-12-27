@@ -948,6 +948,12 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSliderRow(opticsCard, "Press light", ScreenGlassStyle.MIN_PRESS_PCT, ScreenGlassStyle.MAX_PRESS_PCT, pressPct, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_SCREEN_PRESS, val, false));
 
+        addDivider(opticsCard);
+        int pull = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_PULL
+                : sp.getInt(ColorOs17Prefs.KEY_SCREEN_PULL, ColorOs17Prefs.DEFAULT_GLASS_PULL);
+        addSliderRow(opticsCard, "Motion & press pull", 0, 200, clamp(pull, 0, 200), "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_PULL, val, false));
+
         // 4. Toolbar, dense panels & Enter jewel
         addSectionHeader("Toolbar, panels & Enter key");
         LinearLayout panelCard = addGroupCard();
@@ -1041,6 +1047,11 @@ public final class ColorOs17SettingsActivity extends Activity {
             String label = GlassPictures.displayName(this, picId);
             GlassCardView tile = new GlassCardView(this, picId, label, selected, accentColor, uiDark, density);
             tile.setContentDescription(label);
+            tile.setSelected(selected);
+            if (selected) {
+                // Keep the active background visible when the page rebuilds.
+                tile.post(() -> hsv.scrollTo(tile.getLeft() + (tile.getWidth() - hsv.getWidth()) / 2, 0));
+            }
             tile.setOnClickListener(v -> {
                 GlassPictures.switchPicture(this, picId);
                 rebuildUi(true);
@@ -1408,6 +1419,15 @@ public final class ColorOs17SettingsActivity extends Activity {
     // ---------------------------------------------------------------- Shared theme sections
 
     private void addRamblerBarControls(LinearLayout card, ColorOs17Prefs.Config cfg) {
+        if (cfg.glass != null) {
+            addSwitchRow(card, "Match Rambler to glass",
+                    cfg.glass.screen() ? "Translucent light lets the app colors show through."
+                            : "Use the current background for the voice bar, sparkles and check mark.",
+                    cfg.ramblerMode == ColorOs17Prefs.BAR_GLASS,
+                    enabled -> saveBool(ColorOs17Prefs.KEY_MATCH_GLASS, enabled, true));
+            if (cfg.ramblerMode == ColorOs17Prefs.BAR_GLASS) return;
+            addDivider(card);
+        }
         addSegmentRow(card, "Rambler light bar",
                 new String[]{"Blue", "Enter", "Wallpaper", "Custom"},
                 cfg.ramblerMode, idx -> saveInt(ColorOs17Prefs.KEY_RAMBLER_MODE, idx, true));
@@ -1528,7 +1548,8 @@ public final class ColorOs17SettingsActivity extends Activity {
     }
 
     private String voiceSummary(ColorOs17Prefs.Config cfg) {
-        String bar = cfg.ramblerMode == ColorOs17Prefs.BAR_ENTER ? "Enter bar"
+        String bar = cfg.ramblerMode == ColorOs17Prefs.BAR_GLASS ? "Glass bar"
+                : cfg.ramblerMode == ColorOs17Prefs.BAR_ENTER ? "Enter bar"
                 : cfg.ramblerMode == ColorOs17Prefs.BAR_WALLPAPER ? "Wallpaper bar"
                 : cfg.ramblerMode == ColorOs17Prefs.BAR_CUSTOM ? "Custom bar" : "Blue bar";
         return OfflineSettings.summary(this) + " · " + bar;

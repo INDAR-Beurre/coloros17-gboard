@@ -124,6 +124,7 @@ public final class GlassPictures {
             ColorOs17Prefs.KEY_SCREEN_BLUR,
             ColorOs17Prefs.KEY_SCREEN_PANEL,
             ColorOs17Prefs.KEY_SCREEN_KEYS,
+            ColorOs17Prefs.KEY_SCREEN_PULL,
             ColorOs17Prefs.KEY_SCREEN_BEND,
             ColorOs17Prefs.KEY_SCREEN_BEVEL,
             ColorOs17Prefs.KEY_SCREEN_SHINE,
