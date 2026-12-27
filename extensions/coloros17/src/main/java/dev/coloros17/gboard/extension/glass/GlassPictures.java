@@ -45,6 +45,7 @@ import dev.coloros17.gboard.extension.theme.ColorOs17Prefs;
 public final class GlassPictures {
     private static final String TAG = "ColorOs17Glass";
 
+    public static final String SCREEN = "screen";
     public static final String LIVE = GlassFieldPresets.LIVE;
     public static final String OBSIDIAN = GlassFieldPresets.OBSIDIAN;
     public static final String SILVER = GlassFieldPresets.SILVER;
@@ -60,11 +61,11 @@ public final class GlassPictures {
     public static final String DUSK = "dusk";
 
     public static final String[] PRESETS = {
-            LIVE, OBSIDIAN, SILVER, MONET, AMBER, AURORA, CHAMPAGNE,
+            SCREEN, LIVE, OBSIDIAN, SILVER, MONET, AMBER, AURORA, CHAMPAGNE,
             CITRUS, WAVES, NIGHT, PETALS, DUSK
     };
     public static final String[] PRESET_NAMES = {
-            "Live Silk", "Obsidian Silk", "Studio Silver", "Monet Silk",
+            "Screen Glass", "Live Silk", "Obsidian Silk", "Studio Silver", "Monet Silk",
             "Amber Light", "Midnight Aurora", "Champagne",
             "Citrus", "Waves", "Night", "Petals", "Dusk"
     };
@@ -117,11 +118,45 @@ public final class GlassPictures {
             ColorOs17Prefs.KEY_GLASS_DIM
     };
 
+    /** Keys owned exclusively by Screen Glass (never leaked into Live Silk / Picture presets). */
+    private static final String[] SCREEN_INT_KEYS = {
+            ColorOs17Prefs.KEY_SCREEN_BLUR,
+            ColorOs17Prefs.KEY_SCREEN_PANEL,
+            ColorOs17Prefs.KEY_SCREEN_KEYS,
+            ColorOs17Prefs.KEY_SCREEN_BEVEL,
+            ColorOs17Prefs.KEY_SCREEN_SHINE,
+            ColorOs17Prefs.KEY_SCREEN_PRISM,
+            ColorOs17Prefs.KEY_SCREEN_SHADOW,
+            ColorOs17Prefs.KEY_SCREEN_PRESS,
+            ColorOs17Prefs.KEY_SCREEN_HEADER,
+            ColorOs17Prefs.KEY_SCREEN_FADE,
+            ColorOs17Prefs.KEY_SCREEN_DENSE,
+            ColorOs17Prefs.KEY_SCREEN_ACTION,
+            ColorOs17Prefs.KEY_SCREEN_THEME,
+            ColorOs17Prefs.KEY_GLASS_INK,
+            ColorOs17Prefs.KEY_GLASS_LETTER,
+            ColorOs17Prefs.KEY_GLASS_ACCENT_COLOR
+    };
+
+    private static final String[] SHARED_INK_ACCENT_KEYS = {
+            ColorOs17Prefs.KEY_GLASS_INK,
+            ColorOs17Prefs.KEY_GLASS_LETTER,
+            ColorOs17Prefs.KEY_GLASS_ACCENT_COLOR
+    };
+
     private GlassPictures() {
+    }
+
+    public static boolean isScreen(String picture) {
+        return SCREEN.equals(picture);
     }
 
     public static boolean isLive(String picture) {
         return LIVE.equals(picture);
+    }
+
+    public static boolean usesWindowBlur(String picture) {
+        return isScreen(picture) || isLive(picture);
     }
 
     public static boolean isField(String picture) {
@@ -129,7 +164,7 @@ public final class GlassPictures {
     }
 
     public static boolean isThemeAware(String picture) {
-        return GlassFieldPresets.isThemeAware(picture);
+        return isScreen(picture) || GlassFieldPresets.isThemeAware(picture);
     }
 
     public static boolean isOwn(String picture) {
@@ -242,23 +277,32 @@ public final class GlassPictures {
         String prev = resolve(context, prefs);
         SharedPreferences.Editor editor = prefs.edit();
         if (!prev.equals(nextPicture)) {
-            editor.putString(KEPT_PREFIX + prev, serializePicturePrefs(prefs));
+            boolean prevScreen = isScreen(prev);
+            boolean nextScreen = isScreen(nextPicture);
+            editor.putString(KEPT_PREFIX + prev, prevScreen
+                    ? serializeScreenPrefs(prefs)
+                    : serializePicturePrefs(prefs));
             String saved = prefs.getString(KEPT_PREFIX + nextPicture, null);
-            if (saved == null) {
+            if (nextScreen) {
+                // Always clear shared ink/accent when entering an untuned Screen Glass preset
+                // so Live Silk or photo overrides never leak into Screen Glass.
+                if (saved == null) {
+                    for (String key : SHARED_INK_ACCENT_KEYS) editor.remove(key);
+                } else {
+                    for (String key : SCREEN_INT_KEYS) editor.remove(key);
+                    editor.remove(ColorOs17Prefs.KEY_SCREEN_CONTRAST);
+                    restoreSerializedPrefs(editor, saved);
+                }
+            } else if (saved == null) {
                 for (String key : FRAMING_KEYS) editor.remove(key);
                 editor.remove(ColorOs17Prefs.KEY_GLASS_ACCENT_COLOR);
+                if (prevScreen) {
+                    editor.remove(ColorOs17Prefs.KEY_GLASS_INK);
+                    editor.remove(ColorOs17Prefs.KEY_GLASS_LETTER);
+                }
             } else {
                 for (String key : PER_PICTURE_INT_KEYS) editor.remove(key);
-                for (String line : saved.split("\n")) {
-                    int eq = line.indexOf('=');
-                    if (eq <= 0) continue;
-                    String k = line.substring(0, eq);
-                    String v = line.substring(eq + 1);
-                    try {
-                        editor.putInt(k, Integer.parseInt(v));
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
+                restoreSerializedPrefs(editor, saved);
             }
         }
         editor.putString(ColorOs17Prefs.KEY_GLASS_PICTURE_ID, nextPicture);
@@ -278,13 +322,50 @@ public final class GlassPictures {
         return sb.toString();
     }
 
+    private static String serializeScreenPrefs(SharedPreferences prefs) {
+        StringBuilder sb = new StringBuilder();
+        for (String key : SCREEN_INT_KEYS) {
+            if (prefs.contains(key)) {
+                sb.append(key).append('=').append(prefs.getInt(key, 0)).append('\n');
+            }
+        }
+        if (prefs.contains(ColorOs17Prefs.KEY_SCREEN_CONTRAST)) {
+            sb.append(ColorOs17Prefs.KEY_SCREEN_CONTRAST).append('=')
+                    .append(prefs.getBoolean(ColorOs17Prefs.KEY_SCREEN_CONTRAST, false) ? "true" : "false")
+                    .append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static void restoreSerializedPrefs(SharedPreferences.Editor editor, String saved) {
+        for (String line : saved.split("\n")) {
+            int eq = line.indexOf('=');
+            if (eq <= 0) continue;
+            String k = line.substring(0, eq);
+            String v = line.substring(eq + 1);
+            if (ColorOs17Prefs.KEY_SCREEN_CONTRAST.equals(k)) {
+                editor.putBoolean(k, "true".equals(v) || "1".equals(v));
+                continue;
+            }
+            try {
+                editor.putInt(k, Integer.parseInt(v));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+    }
+
     /** Resets all Liquid Glass optical/framing sliders for the active picture back to defaults. */
     public static void resetActivePicture(Context context) {
         SharedPreferences prefs = ColorOs17Prefs.prefs(context);
         if (prefs == null) return;
         String current = resolve(context, prefs);
         SharedPreferences.Editor editor = prefs.edit();
-        for (String key : PER_PICTURE_INT_KEYS) editor.remove(key);
+        if (isScreen(current)) {
+            for (String key : SCREEN_INT_KEYS) editor.remove(key);
+            editor.remove(ColorOs17Prefs.KEY_SCREEN_CONTRAST);
+        } else {
+            for (String key : PER_PICTURE_INT_KEYS) editor.remove(key);
+        }
         editor.remove(KEPT_PREFIX + current);
         editor.commit();
         ColorOs17Prefs.notifyChanged();
@@ -378,9 +459,9 @@ public final class GlassPictures {
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
     }
 
-    /** Loads a preset WebP asset or user photo bounded to {@code maxSide}. Returns null for procedural fields. */
+    /** Loads a preset WebP asset or user photo bounded to {@code maxSide}. Returns null for Screen Glass & fields. */
     public static Bitmap load(Context context, String picture, int maxSide) {
-        if (context == null || picture == null || isField(picture)) return null;
+        if (context == null || picture == null || isScreen(picture) || isField(picture)) return null;
         if (maxSide <= 420) {
             Bitmap cached = THUMB_CACHE.get(picture);
             if (cached != null && !cached.isRecycled()) return cached;
@@ -419,6 +500,10 @@ public final class GlassPictures {
 
     /** Three harmonious vivid accents for {@code picture}. */
     public static int[] proposeAccents(Context context, String picture, float dim, boolean darkTheme) {
+        if (isScreen(picture)) {
+            int[] monet = readMonetPair(context);
+            return new int[]{monet[0], darkTheme ? 0xFF3E8BFF : 0xFF246BFD, monet[1]};
+        }
         if (isField(picture)) {
             int[] monet = readMonetPair(context);
             return GlassFieldPresets.resolve(picture, darkTheme, monet[0], monet[1]).accents;
@@ -450,6 +535,9 @@ public final class GlassPictures {
 
     /** True if white letters keep the glass clearer on {@code picture}. */
     public static boolean bestLightInk(Context context, String picture, float dim, boolean darkTheme) {
+        if (isScreen(picture)) {
+            return darkTheme;
+        }
         if (isField(picture)) {
             int[] monet = readMonetPair(context);
             return GlassFieldPresets.resolve(picture, darkTheme, monet[0], monet[1]).lightInk;
@@ -496,6 +584,10 @@ public final class GlassPictures {
             int accentColor,
             boolean darkUi,
             float density) {
+        if (isScreen(picture)) {
+            drawScreenCard(c, label, bounds, selected, accentColor, darkUi, density);
+            return;
+        }
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         RectF r = new RectF(bounds);
         float round = 14f * density;
@@ -570,5 +662,133 @@ public final class GlassPictures {
             ring.inset(1.2f * density, 1.2f * density);
             c.drawRoundRect(ring, round + density, round + density, p);
         }
+    }
+
+    /**
+     * Renders the Screen Glass carousel thumbnail: sharp miniature app content at top transitioning
+     * into softly diffused shapes visible straight through translucent glass keycaps + wide spacebar
+     * and colored Enter jewel.
+     */
+    private static void drawScreenCard(
+            Canvas c,
+            String label,
+            RectF bounds,
+            boolean selected,
+            int accentColor,
+            boolean darkUi,
+            float density) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        RectF r = new RectF(bounds);
+        float round = 14f * density;
+        if (selected) r.inset(2.5f * density, 2.5f * density);
+
+        Path clip = new Path();
+        clip.addRoundRect(r, round, round, Path.Direction.CW);
+        c.save();
+        c.clipPath(clip);
+
+        // App canvas behind the keyboard
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(darkUi ? 0xFF101522 : 0xFFEEF3FA);
+        c.drawRect(r, p);
+
+        // Sharp upper app preview area (top ~36%): coral avatar + message bars + cobalt chat bubble
+        float splitY = r.top + r.height() * 0.36f;
+        float avR = 7.5f * density;
+        p.setColor(0xFFFF6B57);
+        c.drawCircle(r.left + 13f * density, r.top + 13f * density, avR, p);
+
+        p.setColor(darkUi ? 0x66DCE6F8 : 0x5522304A);
+        c.drawRoundRect(new RectF(r.left + 25f * density, r.top + 8f * density,
+                r.left + 60f * density, r.top + 12f * density), 2f * density, 2f * density, p);
+        c.drawRoundRect(new RectF(r.left + 25f * density, r.top + 15f * density,
+                r.left + 50f * density, r.top + 19f * density), 2f * density, 2f * density, p);
+
+        p.setColor(0xFF3A7BFF);
+        c.drawRoundRect(new RectF(r.right - 46f * density, r.top + 9f * density,
+                r.right - 7f * density, r.top + 24f * density), 7f * density, 7f * density, p);
+
+        // Soft diffused colorful app blobs in the lower keyboard zone (simulating real 32px live blur)
+        p.setColor(0x993678FF);
+        c.drawCircle(r.left + r.width() * 0.24f, splitY + 18f * density, 22f * density, p);
+        p.setColor(0x99FF6E5A);
+        c.drawCircle(r.left + r.width() * 0.74f, splitY + 14f * density, 19f * density, p);
+        p.setColor(0x882AD69C);
+        c.drawCircle(r.left + r.width() * 0.50f, splitY + 32f * density, 20f * density, p);
+        p.setColor(0x889B6BFF);
+        c.drawCircle(r.left + r.width() * 0.84f, splitY + 34f * density, 16f * density, p);
+
+        // Translucent frosted keyboard sheet spanning [splitY, r.bottom]
+        RectF sheet = new RectF(r.left, splitY, r.right, r.bottom);
+        p.setColor(darkUi ? 0x450E111A : 0x4CF4F7FC);
+        c.drawRect(sheet, p);
+        p.setColor(darkUi ? 0x55FFFFFF : 0xB8FFFFFF);
+        c.drawRect(r.left, splitY, r.right, splitY + Math.max(1f, 0.8f * density), p);
+
+        // Two rows of ultra-clear glass keys + bottom row with wide spacebar & colored Enter jewel
+        float pad = 5.5f * density;
+        float gap = 2.6f * density;
+        float foot = 19f * density;
+        float availH = Math.max(12f * density, r.bottom - foot - splitY - pad * 1.4f);
+        float kh = (availH - gap) * 0.5f;
+        float w = r.width() - pad * 2f;
+
+        // Row 1: 6 transparent letter keys
+        int cols = 6;
+        float kw = (w - (cols - 1) * gap) / cols;
+        float y0 = splitY + pad * 0.8f;
+        for (int col = 0; col < cols; col++) {
+            float x = r.left + pad + col * (kw + gap);
+            drawMiniGlassPill(c, p, x, y0, kw, kh, darkUi ? 0x268999B3 : 0x33FFFFFF,
+                    darkUi ? 0xB8FFFFFF : 0xE6FFFFFF, density);
+        }
+
+        // Row 2: modifier + wide spacebar + colored Enter jewel
+        float y1 = y0 + kh + gap;
+        float modW = kw * 1.25f;
+        float enterW = kw * 1.45f;
+        float spaceW = Math.max(kw, w - modW - enterW - gap * 2f);
+        drawMiniGlassPill(c, p, r.left + pad, y1, modW, kh,
+                darkUi ? 0x3A71819C : 0x4ADDE7F5, darkUi ? 0x99FFFFFF : 0xD8FFFFFF, density);
+        drawMiniGlassPill(c, p, r.left + pad + modW + gap, y1, spaceW, kh,
+                darkUi ? 0x3093A3BC : 0x40FFFFFF, darkUi ? 0xB8FFFFFF : 0xE6FFFFFF, density);
+        drawMiniGlassPill(c, p, r.left + pad + modW + gap + spaceW + gap, y1, enterW, kh,
+                (accentColor & 0x00FFFFFF) | 0x99000000, 0xCCFFFFFF, density);
+
+        // Label footer
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xA8000000);
+        c.drawRect(r.left, r.bottom - foot, r.right, r.bottom, p);
+        c.restore();
+
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF);
+        p.setTextSize(10.5f * density);
+        p.setTextAlign(Paint.Align.CENTER);
+        c.drawText(selected ? label + " ✓" : label, r.centerX(), r.bottom - 5.5f * density, p);
+
+        if (selected) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.4f * density);
+            p.setColor(accentColor);
+            RectF ring = new RectF(bounds);
+            ring.inset(1.2f * density, 1.2f * density);
+            c.drawRoundRect(ring, round + density, round + density, p);
+        }
+    }
+
+    private static void drawMiniGlassPill(
+            Canvas c, Paint p, float x, float y, float w, float h,
+            int fillColor, int rimColor, float density) {
+        RectF k = new RectF(x, y, x + w, y + h);
+        float kr = Math.min(w, h) * 0.36f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(fillColor);
+        c.drawRoundRect(k, kr, kr, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, 0.75f * density));
+        p.setColor(rimColor);
+        k.inset(0.4f * density, 0.4f * density);
+        c.drawRoundRect(k, kr, kr, p);
     }
 }

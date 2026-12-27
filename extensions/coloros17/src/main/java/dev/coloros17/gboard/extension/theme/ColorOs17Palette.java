@@ -6,6 +6,7 @@ import android.graphics.Color;
 
 import dev.coloros17.gboard.extension.glass.GlassTone;
 import dev.coloros17.gboard.extension.glass.LiquidGlass;
+import dev.coloros17.gboard.extension.glass.ScreenGlassStyle;
 
 /**
  * Resolved ColorOS 17 keyboard color and contour tokens for the active Dark/Light theme
@@ -251,19 +252,70 @@ public final class ColorOs17Palette {
         }
     }
 
-    /** Liquid Glass palette: supports both Panta picture refraction and iOS 26 live backdrop glass. */
-    private static ColorOs17Palette liquid(ColorOs17Prefs.Config cfg, boolean lightInk, int tier,
+    /** Liquid Glass palette: supports Screen Glass, Live Silk, Optical Silk, and Panta picture refraction. */
+    private static ColorOs17Palette liquid(ColorOs17Prefs.Config cfg, boolean dark, int tier,
             int enterAccent, boolean enterMatchesKeys, int enterFg, float contourScale) {
         LiquidGlass.Look g = cfg.glass;
         int text = g.letterColor();
         int textRgb = text & 0x00FFFFFF;
+        boolean solid = tier == ColorOs17Prefs.TIER_SOLID;
+
+        if (g.screen()) {
+            boolean materialDark = g.appearanceDark();
+            ScreenGlassStyle.Spec spec = g.screenSpec();
+            // Keep secondary labels & icons crisp (~88% opacity) over arbitrary blurred apps
+            int secondaryText = textRgb | 0xE0000000;
+            int tabText = textRgb | 0xD4000000;
+            int active = (enterAccent & 0x00FFFFFF) | 0x66000000;
+            int selectedText = g.lightInk() ? 0xFFFFFFFF : 0xFF10131A;
+            int panelFill = ScreenGlassStyle.resolvePanelColor(
+                    materialDark, spec.panelPct, spec.blurPx, true, solid);
+            int tone = materialDark ? 0x8999B3 : 0xFFFFFF;
+            int letter = tone | (Math.round(spec.keyOpacityPct * 255f / 100f) << 24);
+            int modifier = (materialDark ? 0x71819C : 0xDDE7F5)
+                    | (Math.round(Math.min(60, spec.keyOpacityPct + 8) * 255f / 100f) << 24);
+            int chip = (materialDark ? 0x788AA6 : 0xFFFFFF)
+                    | (Math.round(Math.min(65, spec.keyOpacityPct + 10) * 255f / 100f) << 24);
+            int popup = (materialDark ? 0xFF151923 : 0xFFF8FAFD);
+
+            return new ColorOs17Palette(
+                    materialDark,
+                    tier,
+                    panelFill,
+                    letter,
+                    modifier,
+                    active,
+                    active,
+                    selectedText,
+                    tabText,
+                    letter,
+                    chip,
+                    chip,
+                    popup,
+                    enterAccent,
+                    enterMatchesKeys ? text : HctColorUtil.contrastForeground(enterAccent),
+                    text,
+                    secondaryText,
+                    (materialDark ? 0.30f : 0.52f) * contourScale,
+                    (materialDark ? 0.045f : 0.06f) * contourScale,
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    0,
+                    cfg.version,
+                    true
+            );
+        }
+
+        boolean lightInk = dark;
         int secondaryText = textRgb | (lightInk ? 0xCC000000 : 0xB8000000);
         int tabText = textRgb | (lightInk ? 0xC4000000 : 0xB0000000);
         int active = lightInk ? 0x52FFFFFF : 0xC4FFFFFF;
 
         int panelFill;
         if (g.live()) {
-            boolean solid = tier == ColorOs17Prefs.TIER_SOLID;
             int panelAlpha = solid ? 255 : Math.max(24, Math.min(230, Math.round(g.liveTint() * 255f)));
             int panelRgb = lightInk ? 0x0E1118 : 0xEEF3FA;
             panelFill = (panelAlpha << 24) | panelRgb;
@@ -271,8 +323,8 @@ public final class ColorOs17Palette {
             panelFill = GlassTone.readable(LiquidGlass.average(), lightInk);
         }
 
-        // Plain keys pass 0x01000000? No: LiquidGlass computes adaptive per-key contrast automatically when
-        // CouiGlassKeyDrawable passes explicitTint=0; fills here remain valid for chips/inline suggestions.
+        // Plain keys pass explicitTint=0 so LiquidGlass computes adaptive per-key contrast automatically;
+        // fills here remain valid for chips/inline suggestions.
         int tone = lightInk ? 0x0C0D12 : 0xFFFFFF;
         int letter = tone | Math.round((lightInk ? 18 : 52) + g.milk() * 140f) << 24;
         int modifier = tone | Math.round((lightInk ? 36 : 30) + g.milk() * 150f) << 24;

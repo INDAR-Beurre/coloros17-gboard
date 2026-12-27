@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import dev.coloros17.gboard.extension.glass.GlassPictures;
 import dev.coloros17.gboard.extension.glass.GlassTone;
 import dev.coloros17.gboard.extension.glass.LiquidGlass;
+import dev.coloros17.gboard.extension.glass.ScreenGlassStyle;
 
 /**
  * Direct-Boot-safe settings store for ColorOS 17 Gboard UI & Motion.
@@ -92,6 +93,28 @@ public final class ColorOs17Prefs {
     public static final String KEY_GLASS_LIVE_BLUR = "glass_live_blur_px";
     public static final String KEY_GLASS_LIVE_TINT = "glass_live_tint_pct";
     public static final String KEY_GLASS_LIVE_THEME = "glass_live_theme";
+
+    // Dedicated Screen Glass (true display-behind-keyboard blur) preference keys
+    public static final String KEY_SCREEN_BLUR = "screen_glass_blur_px";
+    public static final String KEY_SCREEN_PANEL = "screen_glass_panel_pct";
+    public static final String KEY_SCREEN_KEYS = "screen_glass_keys_pct";
+    public static final String KEY_SCREEN_BEVEL = "screen_glass_bevel_pct";
+    public static final String KEY_SCREEN_SHINE = "screen_glass_shine_pct";
+    public static final String KEY_SCREEN_PRISM = "screen_glass_prism_pct";
+    public static final String KEY_SCREEN_SHADOW = "screen_glass_shadow_pct";
+    public static final String KEY_SCREEN_PRESS = "screen_glass_press_pct";
+    public static final String KEY_SCREEN_HEADER = "screen_glass_header_pct";
+    public static final String KEY_SCREEN_FADE = "screen_glass_fade_dp";
+    public static final String KEY_SCREEN_DENSE = "screen_glass_dense_pct";
+    public static final String KEY_SCREEN_ACTION = "screen_glass_action_pct";
+    public static final String KEY_SCREEN_CONTRAST = "screen_glass_enhanced_readability";
+    public static final String KEY_SCREEN_THEME = "screen_glass_theme";
+    /** Settings-local preview backdrop mode (0=Color, 1=White, 2=Black, 3=Plain). Never alters IME in other apps. */
+    public static final String KEY_SCREEN_PREVIEW_BG = "screen_glass_preview_bg";
+    public static final int PREVIEW_BG_COLOR = 0;
+    public static final int PREVIEW_BG_WHITE = 1;
+    public static final int PREVIEW_BG_BLACK = 2;
+    public static final int PREVIEW_BG_PLAIN = 3;
     public static final String KEY_GLASS_PHOTO_STAMP = "glass_photo_stamp";
     public static final String KEY_GLASS_PHOTO_LIGHT_INK = "glass_photo_light_ink";
     public static final String KEY_GLASS_PHOTO_ACCENT = "glass_photo_accent";
@@ -285,6 +308,15 @@ public final class ColorOs17Prefs {
         notifyChanged();
     }
 
+    public static boolean isHighTextContrastActive(Context context) {
+        if (context == null) return false;
+        try {
+            return Settings.Secure.getInt(context.getContentResolver(), "high_text_contrast_enabled", 0) == 1;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static boolean isPowerSaveActive(Context context) {
         if (context == null) return false;
         try {
@@ -474,6 +506,7 @@ public final class ColorOs17Prefs {
             LiquidGlass.Look glass = null;
             if (liquid) {
                 String picture = GlassPictures.resolve(context, sp);
+                boolean screen = GlassPictures.isScreen(picture);
                 boolean live = GlassPictures.isLive(picture);
                 int kind = clamp(sp.getInt(KEY_GLASS_KIND, GLASS_KIND_CLEAR), GLASS_KIND_CLEAR, GLASS_KIND_FROSTED);
                 int zoomPct = clamp(sp.getInt(KEY_GLASS_ZOOM, DEFAULT_GLASS_ZOOM), 100, 300);
@@ -490,8 +523,10 @@ public final class ColorOs17Prefs {
                     } catch (Throwable ignored) {
                     }
                 }
-                int liveTheme = clamp(sp.getInt(KEY_GLASS_LIVE_THEME, THEME_AUTO), THEME_AUTO, THEME_LIGHT);
-                boolean appearanceDark = liveTheme == THEME_AUTO ? systemDark : (liveTheme == THEME_DARK);
+                int appearPref = clamp(
+                        sp.getInt(screen ? KEY_SCREEN_THEME : KEY_GLASS_LIVE_THEME, THEME_AUTO),
+                        THEME_AUTO, THEME_LIGHT);
+                boolean appearanceDark = appearPref == THEME_AUTO ? systemDark : (appearPref == THEME_DARK);
 
                 int inkMode = clamp(sp.getInt(KEY_GLASS_INK, INK_AUTO), INK_AUTO, INK_CUSTOM);
                 int letterColor;
@@ -504,13 +539,21 @@ public final class ColorOs17Prefs {
                     letterColor = GlassTone.LETTER_INKS[1];
                     lightInk = true;
                 } else if (inkMode == INK_BLACK) {
-                    letterColor = GlassTone.LETTER_INKS[0];
+                    letterColor = screen ? ScreenGlassStyle.DEFAULT_INK_LIGHT_APPEARANCE : GlassTone.LETTER_INKS[0];
                     lightInk = false;
+                } else if (screen) {
+                    lightInk = appearanceDark;
+                    letterColor = appearanceDark
+                            ? ScreenGlassStyle.DEFAULT_INK_DARK_APPEARANCE
+                            : ScreenGlassStyle.DEFAULT_INK_LIGHT_APPEARANCE;
                 } else {
                     lightInk = GlassPictures.bestLightInk(context, picture, dim, appearanceDark);
                     letterColor = lightInk ? GlassTone.LETTER_INKS[1] : GlassTone.LETTER_INKS[0];
                 }
-                theme = lightInk ? THEME_DARK : THEME_LIGHT;
+                // Screen Glass separates material appearance (Dark/Light) from custom letter ink.
+                theme = screen
+                        ? (appearanceDark ? THEME_DARK : THEME_LIGHT)
+                        : (lightInk ? THEME_DARK : THEME_LIGHT);
 
                 int[] monetPair = GlassPictures.readMonetPair(context);
                 int themeSeed = (appearanceDark ? 1 : 0) ^ (monetPair[0] * 31) ^ (monetPair[1] * 17);
@@ -518,16 +561,40 @@ public final class ColorOs17Prefs {
                 int storedGlassAccent = sp.getInt(KEY_GLASS_ACCENT_COLOR, 0);
                 if (storedGlassAccent == GLASS_ACCENT_MATCH_KEYS) {
                     enterMode = ACCENT_MATCH_KEYS;
-                    accent = GlassPictures.proposeAccents(context, picture, dim, appearanceDark)[0] | 0xFF000000;
+                    accent = (screen || live)
+                            ? (HctColorUtil.enhanceColorOsAccent(HctColorUtil.readSystemMonetAccent(context, appearanceDark), appearanceDark) | 0xFF000000)
+                            : (GlassPictures.proposeAccents(context, picture, dim, appearanceDark)[0] | 0xFF000000);
                 } else if (storedGlassAccent != 0) {
                     enterMode = ACCENT_MONET;
                     accent = storedGlassAccent | 0xFF000000;
                 } else {
                     enterMode = ACCENT_MONET;
-                    accent = live
-                            ? (HctColorUtil.enhanceColorOsAccent(HctColorUtil.readSystemMonetAccent(context, lightInk), lightInk) | 0xFF000000)
+                    boolean accentDark = screen ? appearanceDark : lightInk;
+                    accent = (screen || live)
+                            ? (HctColorUtil.enhanceColorOsAccent(HctColorUtil.readSystemMonetAccent(context, accentDark), accentDark) | 0xFF000000)
                             : (GlassPictures.proposeAccents(context, picture, dim, appearanceDark)[0] | 0xFF000000);
                 }
+
+                boolean defaultReadability = ScreenGlassStyle.DEFAULT_ENHANCED_READABILITY
+                        || isHighTextContrastActive(context);
+                ScreenGlassStyle.Spec screenSpec = screen
+                        ? new ScreenGlassStyle.Spec(
+                                sp.getInt(KEY_SCREEN_BLUR, ScreenGlassStyle.DEFAULT_BLUR_PX),
+                                sp.getInt(KEY_SCREEN_PANEL, ScreenGlassStyle.DEFAULT_PANEL_AUTO),
+                                sp.getInt(KEY_SCREEN_KEYS, ScreenGlassStyle.DEFAULT_KEY_OPACITY_PCT),
+                                sp.getInt(KEY_SCREEN_BEVEL, ScreenGlassStyle.DEFAULT_BEVEL_PCT) / 100f,
+                                sp.getInt(KEY_SCREEN_SHINE, ScreenGlassStyle.DEFAULT_SHINE_PCT) / 100f,
+                                sp.getInt(KEY_SCREEN_PRISM, ScreenGlassStyle.DEFAULT_PRISM_PCT) / 100f,
+                                sp.getInt(KEY_SCREEN_SHADOW, ScreenGlassStyle.DEFAULT_SHADOW_PCT) / 100f,
+                                sp.getInt(KEY_SCREEN_PRESS, ScreenGlassStyle.DEFAULT_PRESS_PCT) / 100f,
+                                sp.getInt(KEY_SCREEN_HEADER, ScreenGlassStyle.DEFAULT_HEADER_AUTO),
+                                sp.getInt(KEY_SCREEN_FADE, ScreenGlassStyle.DEFAULT_FADE_DP),
+                                sp.getInt(KEY_SCREEN_DENSE, ScreenGlassStyle.DEFAULT_DENSE_PCT),
+                                sp.getInt(KEY_SCREEN_ACTION, ScreenGlassStyle.DEFAULT_ACTION_PCT),
+                                sp.contains(KEY_SCREEN_CONTRAST)
+                                        ? sp.getBoolean(KEY_SCREEN_CONTRAST, false)
+                                        : defaultReadability)
+                        : ScreenGlassStyle.Spec.defaults();
 
                 glass = new LiquidGlass.Look(
                         picture,
@@ -562,6 +629,7 @@ public final class ColorOs17Prefs {
                         clamp(sp.getInt(KEY_GLASS_POP_BLUR, DEFAULT_GLASS_POP_BLUR), 0, 28),
                         clamp(sp.getInt(KEY_GLASS_LIVE_BLUR, DEFAULT_GLASS_LIVE_BLUR), 0, 96),
                         clamp(sp.getInt(KEY_GLASS_LIVE_TINT, DEFAULT_GLASS_LIVE_TINT), 0, 80) / 100f,
+                        screenSpec,
                         tier);
             }
             return new Config(
@@ -619,7 +687,7 @@ public final class ColorOs17Prefs {
                     glass.bend(), glass.rim(), glass.blur(), glass.fringe(), glass.milk(),
                     glass.vibrancy(), glass.magnify(), glass.shine(), glass.glow(), glass.pull(),
                     glass.topMist(), glass.topFade(), glass.lowMist(), glass.lowFade(),
-                    glass.popMist(), glass.popBlur(), glass.liveBlurPx(), glass.liveTint(), tier);
+                    glass.popMist(), glass.popBlur(), glass.liveBlurPx(), glass.liveTint(), glass.screenSpec(), tier);
         }
 
         public int effectiveTier(Context context) {

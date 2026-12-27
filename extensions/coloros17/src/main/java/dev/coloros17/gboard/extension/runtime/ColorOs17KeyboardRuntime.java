@@ -22,6 +22,7 @@ import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -42,6 +43,9 @@ import dev.coloros17.gboard.extension.drawable.CouiActionKeyDrawable;
 import dev.coloros17.gboard.extension.drawable.CouiGlassKeyDrawable;
 import dev.coloros17.gboard.extension.drawable.CouiVectorIcons;
 import dev.coloros17.gboard.extension.glass.GlassGroundDrawable;
+import dev.coloros17.gboard.extension.glass.GlassTone;
+import dev.coloros17.gboard.extension.glass.ScreenFrostDrawable;
+import dev.coloros17.gboard.extension.glass.ScreenGlassStyle;
 import dev.coloros17.gboard.extension.motion.DampedSpringEngine;
 import dev.coloros17.gboard.extension.shader.CouiContourShaderEngine;
 import dev.coloros17.gboard.extension.theme.ColorOs17Palette;
@@ -224,7 +228,22 @@ public final class ColorOs17KeyboardRuntime {
             Typeface tf = cfg.oppoFontEnabled ? CouiTypefaceLoader.getKeyTypeface() : null;
 
             // Make panel & immediate opaque wrapper transparent so the blurred keyboard glass shows through.
-            panelView.setBackgroundColor(Color.TRANSPARENT);
+            // In Screen Glass mode, give the toolbox overlay itself a clean denser translucent frost sheet
+            // so icons and labels stay legible over arbitrary live apps behind the keyboard.
+            if (cfg.glass != null && cfg.glass.screen()) {
+                ScreenGlassStyle.Spec spec = cfg.glass.screenSpec() != null
+                        ? cfg.glass.screenSpec() : ScreenGlassStyle.Spec.defaults();
+                float denseAlpha = ScreenGlassStyle.resolveScrimOpacity(palette.dark, spec, true, false);
+                int denseRgb = palette.dark ? ScreenGlassStyle.PANEL_RGB_DARK : ScreenGlassStyle.PANEL_RGB_LIGHT;
+                int denseArgb = (Math.round(denseAlpha * 255f) << 24) | denseRgb;
+                ScreenFrostDrawable frost = panelView.getBackground() instanceof ScreenFrostDrawable existing
+                        ? existing : new ScreenFrostDrawable(denseArgb);
+                frost.setBaseColor(denseArgb);
+                frost.setCornerRadii(cfg.panelCornerDp * density, 0f);
+                if (panelView.getBackground() != frost) panelView.setBackground(frost);
+            } else {
+                panelView.setBackgroundColor(Color.TRANSPARENT);
+            }
             if (panelView.getParent() instanceof View parentView
                     && !(parentView.getTag() instanceof String s && s.contains(".keyboard-base-area"))) {
                 Drawable pbg = parentView.getBackground();
@@ -245,6 +264,8 @@ public final class ColorOs17KeyboardRuntime {
         Drawable bg = view.getBackground();
         if (bg instanceof CouiGlassKeyDrawable glass) {
             view.setBackground(glass.getOriginal());
+        } else if (bg instanceof ScreenFrostDrawable) {
+            view.setBackground(null);
         }
         if (view instanceof ViewGroup group) {
             for (int i = 0, c = group.getChildCount(); i < c; i++) {
@@ -682,7 +703,10 @@ public final class ColorOs17KeyboardRuntime {
             state.structureDirty = false;
         }
         applyTargets(root, state, cfg, palette, density);
-        if (palette.liquid) state.blurController.setCalm(calmGround(root, state), palette.dark, cfg.version);
+        if (palette.liquid) {
+            state.blurController.setCalm(
+                    calmGround(root, state), palette.dark, cfg.version, state.ramblerActive, cfg, density);
+        }
 
         state.keyboardRoot = new WeakReference<>(root);
         state.appliedConfigVersion = cfg.version;
@@ -698,6 +722,7 @@ public final class ColorOs17KeyboardRuntime {
 
     /** The part of the picture without keys on it: the toolbar, or all of an emoji or clipboard page. */
     private static float calmGround(View root, SessionState state) {
+        if (state.denseOverlayVisible) return GlassGroundDrawable.WHOLE;
         int keys = 0;
         for (int i = 0, n = state.targets.size(); i < n; i++) {
             if ((state.targets.get(i).kind & (KIND_LETTER_KEY | KIND_MODIFIER_KEY)) != 0) keys++;
@@ -720,6 +745,7 @@ public final class ColorOs17KeyboardRuntime {
         state.bodyAreas.clear();
         state.accessPointsBar = null;
         state.mainHeaderArea = null;
+        state.denseOverlayVisible = false;
         collectTargets(root, root, state);
         if (inputView != null && inputView != root) {
             collectOverlayPanels(inputView, root, state);
@@ -742,6 +768,7 @@ public final class ColorOs17KeyboardRuntime {
                 || clsName.endsWith(".AccessPointsPanelViewPager")
                 || clsName.endsWith(".AccessPointsPanelViewPage")
                 || clsName.endsWith(".AccessPointsPanelEditPage")) {
+            state.denseOverlayVisible = true;
             state.targets.add(new TaggedTarget(view, ".access-points-panel", KIND_SURFACE));
             if (view instanceof ViewGroup panelVg) {
                 collectAccessPointsPanelTargets(panelVg, state);
@@ -770,6 +797,7 @@ public final class ColorOs17KeyboardRuntime {
                 || clsName.endsWith(".AccessPointsPanelViewPager")
                 || clsName.endsWith(".AccessPointsPanelViewPage")
                 || clsName.endsWith(".AccessPointsPanelEditPage")) {
+            state.denseOverlayVisible = true;
             state.targets.add(new TaggedTarget(view, ".access-points-panel", KIND_SURFACE));
             if (view instanceof ViewGroup panelVg) {
                 collectAccessPointsPanelTargets(panelVg, state);
@@ -1054,6 +1082,14 @@ public final class ColorOs17KeyboardRuntime {
             }
         }
         state.originalShadows.clear();
+
+        for (Map.Entry<TextView, ColorStateList> e : state.originalHintColors.entrySet()) {
+            try {
+                if (e.getValue() != null) e.getKey().setHintTextColor(e.getValue());
+            } catch (Throwable ignored) {
+            }
+        }
+        state.originalHintColors.clear();
 
         restoreCustomIcons(state);
         }
@@ -2413,23 +2449,39 @@ public final class ColorOs17KeyboardRuntime {
                     state.originalTextColors.put(tv, tv.getTextColors());
                 }
                 if (tv.getCurrentTextColor() != color) tv.setTextColor(color);
+                if (tv instanceof EditText) {
+                    if (!state.originalHintColors.containsKey(tv)) {
+                        state.originalHintColors.put(tv, tv.getHintTextColors());
+                    }
+                    tv.setHintTextColor(secondaryColor);
+                }
                 if (tag.contains(".label.for-function-key")
                         || (state.tintCanary == null && !isSubLabel && tv.getText() != null && tv.getText().length() > 0)) {
                     state.tintCanary = new WeakReference<>(tv);
                 }
             }
-            if (cfg.glass != null && !isSubLabel) {
+            boolean isScreenGlass = cfg.glass != null && cfg.glass.screen();
+            if (cfg.glass != null && (!isSubLabel || isScreenGlass)) {
                 if (!state.originalShadows.containsKey(tv)) {
                     state.originalShadows.put(tv, new ShadowSpec(
                             tv.getShadowRadius(), tv.getShadowDx(), tv.getShadowDy(), tv.getShadowColor()));
                 }
                 boolean whiteInk = cfg.glass.lightInk();
-                tv.setShadowLayer(
-                        Math.max(0.8f, density * (whiteInk ? 0.78f : 0.55f)),
-                        0f,
-                        density * (whiteInk ? 0.42f : 0.18f),
-                        whiteInk ? 0x77000000 : 0x66FFFFFF);
-            } else if (!isSubLabel && state.originalShadows.containsKey(tv)) {
+                if (isScreenGlass) {
+                    float scale = isSubLabel ? 0.72f : 1.0f;
+                    tv.setShadowLayer(
+                            Math.max(0.9f, density * (whiteInk ? 0.95f : 0.80f) * scale),
+                            0f,
+                            density * (whiteInk ? 0.38f : 0.24f) * scale,
+                            whiteInk ? 0xB8000000 : 0xB8FFFFFF);
+                } else {
+                    tv.setShadowLayer(
+                            Math.max(0.8f, density * (whiteInk ? 0.78f : 0.55f)),
+                            0f,
+                            density * (whiteInk ? 0.42f : 0.18f),
+                            whiteInk ? 0x77000000 : 0x66FFFFFF);
+                }
+            } else if (state.originalShadows.containsKey(tv)) {
                 ShadowSpec orig = state.originalShadows.remove(tv);
                 if (orig != null) tv.setShadowLayer(orig.radius, orig.dx, orig.dy, orig.color);
             }
@@ -2893,6 +2945,24 @@ public final class ColorOs17KeyboardRuntime {
                     state.originalTextColors.put(tv, tv.getTextColors());
                 }
                 tv.setTextColor(primaryColor);
+                if (tv instanceof EditText) {
+                    if (!state.originalHintColors.containsKey(tv)) {
+                        state.originalHintColors.put(tv, tv.getHintTextColors());
+                    }
+                    tv.setHintTextColor(secondaryColor);
+                }
+            }
+            if (state.palette != null && state.palette.liquid) {
+                boolean whiteInk = GlassTone.isLight(primaryColor);
+                if (!state.originalShadows.containsKey(tv)) {
+                    state.originalShadows.put(tv, new ShadowSpec(
+                            tv.getShadowRadius(), tv.getShadowDx(), tv.getShadowDy(), tv.getShadowColor()));
+                }
+                tv.setShadowLayer(
+                        Math.max(0.85f, density * (whiteInk ? 0.85f : 0.70f)),
+                        0f,
+                        density * (whiteInk ? 0.34f : 0.20f),
+                        whiteInk ? 0xA8000000 : 0xA8FFFFFF);
             }
         } else if (view instanceof ImageView img) {
             if ((oppoIconsEnabled || writingToolsIcon)
@@ -3040,6 +3110,7 @@ public final class ColorOs17KeyboardRuntime {
             if (inputView.isAttachedToWindow() && inputView.getWindowVisibility() == View.VISIBLE) {
                 resumeStyling(inputView, state);
             } else {
+                state.blurController.suspendForHide();
                 detachPreDraw(state);
             }
         };
@@ -3184,6 +3255,14 @@ public final class ColorOs17KeyboardRuntime {
         }
         state.originalShadows.clear();
 
+        for (Map.Entry<TextView, ColorStateList> e : state.originalHintColors.entrySet()) {
+            try {
+                if (e.getValue() != null) e.getKey().setHintTextColor(e.getValue());
+            } catch (Throwable ignored) {
+            }
+        }
+        state.originalHintColors.clear();
+
         restoreCustomIcons(state);
         restoreTypefaces(state);
         restoreTintedViews(state);
@@ -3288,6 +3367,8 @@ public final class ColorOs17KeyboardRuntime {
         boolean commaHasHint;
         final Map<TextView, Float> originalTextSizes = new IdentityHashMap<>();
         final Map<TextView, ShadowSpec> originalShadows = new IdentityHashMap<>();
+        final Map<TextView, ColorStateList> originalHintColors = new IdentityHashMap<>();
+        boolean denseOverlayVisible;
         final Map<TextView, Boolean> subLabelViews = new IdentityHashMap<>();
 
         View observedInputView;

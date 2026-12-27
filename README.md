@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-10b981?style=for-the-badge" alt="GPLv3 license"/></a>
 </p>
 
-<h3 align="center">Switch between Default Gboard, ColorOS 17 frosted glass, and iOS 26 / Panta Liquid Glass — each with its own full settings screen ✨</h3>
+<h3 align="center">Switch between Default Gboard, ColorOS 17 frosted glass, and iOS 26 / Panta Liquid Glass (with live Screen Glass blur through your apps) — each with its own full settings screen ✨</h3>
 
 <p align="center">
   <img src="assets/screenshots/features.png" alt="Frosted glass, light and dark, glowing edges, voice typing, works offline, customizable" width="100%"/>

@@ -192,9 +192,9 @@ public final class CouiActionKeyDrawable extends Drawable {
                 float lit = spotlightDriven ? spotlightProgress : Math.max(spotlightProgress, isPressed ? 0.75f : 0f);
                 float tx = hotspotX >= 0f ? Math.max(0f, Math.min(w, hotspotX - left)) : w * 0.5f;
                 float ty = hotspotY >= 0f ? Math.max(0f, Math.min(h, hotspotY - top)) : h * 0.5f;
-                // Colored liquid glass jewel anchor (92% fill, matching Panta's TINTED) with crisp Fresnel rim.
+                // Colored liquid glass jewel anchor (58% translucent in Screen Glass, 92% in Picture/Live Silk).
                 LiquidGlass.draw(canvas, this, left, top, w, h, radius, density,
-                        (accentColor & 0x00FFFFFF) | 0xEB000000, false, false,
+                        (accentColor & 0x00FFFFFF) | 0xEB000000, CouiGlassKeyDrawable.ROLE_ACTION, false,
                         lit, tx, ty, bitmapPaint.getAlpha());
                 return;
             }

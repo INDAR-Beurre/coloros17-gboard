@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-27T10:45:00Z",
-  "description": "Rebuilds Liquid Glass with a unified cubic-superellipse Snell's-law AGSL optical shader (n=1.5), localized label-only contrast so curved glass rims stay crystal clear, razor-thin directional Fresnel hairlines, subtle text shadows, dual-host seamless navigation bar continuation on Android 14 & 15, and 7 minimal glass-accentuating Optical Silk backgrounds (Live Silk, Obsidian Silk, Studio Silver, Monet Silk, Amber Light, Midnight Aurora, Champagne) alongside Panta artworks and custom photos.",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.8.0/patches-1.8.0.mpp",
+  "created_at": "2026-12-27T11:45:00Z",
+  "description": "Adds Screen Glass mode to Liquid Glass: real live cross-window blur of the actual app/display behind the keyboard and bottom navigation bar (zero wallpaper/silk overlay), a Skia-verified pure-transparent 3D Liquid Glass AGSL keycap shader (12% center opacity, ~70-72% display transmission, directional Fresnel hairlines, prism edge shimmer, and 58% translucent Enter jewel), automatic cross-window blur recovery + bounded OEM fallback, localized toolbar/Rambler/dense-panel frost, full Screen Glass tuning sliders, and a built-in full-window colorful preview backdrop in Settings.",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.9.0/patches-1.9.0.mpp",
   "signature_download_url": "",
-  "version": "1.8.0"
+  "version": "1.9.0"
 }

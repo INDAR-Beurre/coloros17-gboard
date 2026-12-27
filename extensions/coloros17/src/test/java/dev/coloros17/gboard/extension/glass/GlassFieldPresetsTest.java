@@ -21,6 +21,7 @@ public class GlassFieldPresetsTest {
         }
         assertFalse(GlassFieldPresets.isField("citrus"));
         assertFalse(GlassFieldPresets.isField("own_abc"));
+        assertFalse(GlassFieldPresets.isField("screen"));
         assertTrue(GlassFieldPresets.isThemeAware(GlassFieldPresets.LIVE));
         assertTrue(GlassFieldPresets.isThemeAware(GlassFieldPresets.MONET));
         assertFalse(GlassFieldPresets.isThemeAware(GlassFieldPresets.OBSIDIAN));

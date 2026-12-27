@@ -26,6 +26,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
     public static final int ROLE_CIRCLE_PILL = 3;
     public static final int ROLE_CHIP = 4;
     public static final int ROLE_POPUP = 5;
+    public static final int ROLE_ACTION = 6;
 
 
     private final Drawable original;
@@ -289,12 +290,10 @@ public final class CouiGlassKeyDrawable extends Drawable {
                     ty = neighborLightY - top;
                 }
                 // Pass explicitTint only when activated (e.g. Shift Lock / selected tab); normal keys use
-                // per-key adaptive contrast so glass stays crystal-clear over clean regions.
+                // role-based Screen Glass or per-key adaptive contrast so glass stays crystal-clear.
                 int explicitTint = (isActivated && activatedFillArgb != 0) ? activatedFillArgb : 0;
-                boolean isPopup = role == ROLE_POPUP;
-                boolean isModifier = role == ROLE_MODIFIER || role == ROLE_CIRCLE_PILL || role == ROLE_CHIP;
                 LiquidGlass.draw(canvas, this, left, top, w, h, effRadius, density,
-                        explicitTint, isPopup, isModifier, lit, tx, ty, bitmapPaint.getAlpha());
+                        explicitTint, role, isActivated, lit, tx, ty, bitmapPaint.getAlpha());
                 return;
             }
             CouiContourShaderEngine.drawHardwareOrCached(

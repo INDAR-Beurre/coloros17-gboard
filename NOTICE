@@ -30,7 +30,7 @@ Liquid Glass refraction shader, optical tuning, and preset wallpapers
   Preset wallpapers (citrus.webp, waves.webp, night.webp, petals.webp, dusk.webp)
   are original procedural artwork from Panta-Morphe (GPL-3.0).
   Optical refraction, rim bevel, and press-light formulas build on:
-    - SenthilOMG1/LiquidGboard (GNU General Public License v3.0 — Snell's-law refraction and shared optical backdrop field)
+    - SenthilOMG1/LiquidGboard (GNU General Public License v3.0 — Snell's-law refraction, shared optical backdrop field, bounded FrostWindow fallback, and cross-window blur listener concepts)
     - Kyant0/AndroidLiquidGlass (Apache License 2.0, Copyright (c) 2025 Kyant — directional normal Fresnel highlight concepts)
     - bilalgursen/liquid-glass (MIT License, Copyright (c) 2026 Bilal Abdullah Gürşen)
     - 0kzh/glisse (MIT License, Copyright (c) 2026 Kelvin Zhang)

@@ -106,7 +106,7 @@ public final class ColorOs17PopupRuntime {
             float radiusPx = Math.max(cfg.keyCornerDp + 2f, 13f) * density;
             Typeface tf = cfg.oppoFontEnabled ? CouiTypefaceLoader.getKeyTypeface() : null;
 
-            stylePopupTree(popupView, palette, cfg, tf, density, radiusPx);
+            stylePopupTree(popupView, palette, cfg, tf, density, radiusPx, false);
 
             boolean animate = cfg.effectiveSpring(context);
             SHOWING.put(popupView, animate);
@@ -173,14 +173,18 @@ public final class ColorOs17PopupRuntime {
             ColorOs17Prefs.Config cfg,
             Typeface tf,
             float density,
-            float radiusPx) {
+            float radiusPx,
+            boolean bodyStyled) {
         if (view == null) return;
         Drawable bg = view.getBackground();
         Object rawTag = view.getTag();
         String tag = rawTag instanceof String ? (String) rawTag : "";
 
+        boolean isScreenGlass = cfg.glass != null && cfg.glass.screen();
         boolean isPopupBubble = bg != null && (tag.contains(".popup") || view instanceof ViewGroup);
-        if (isPopupBubble && !tag.contains(".popup-highlight")) {
+        boolean nextBodyStyled = bodyStyled;
+        if (isPopupBubble && !tag.contains(".popup-highlight") && !(isScreenGlass && bodyStyled)) {
+            nextBodyStyled = true;
             // Strip Material tint & circular outline clip so the clean monochrome rounded card renders purely
             view.setBackgroundTintList(null);
             view.setClipToOutline(false);
@@ -232,7 +236,7 @@ public final class ColorOs17PopupRuntime {
 
         if (view instanceof ViewGroup group) {
             for (int i = 0, count = group.getChildCount(); i < count; i++) {
-                stylePopupTree(group.getChildAt(i), palette, cfg, tf, density, radiusPx);
+                stylePopupTree(group.getChildAt(i), palette, cfg, tf, density, radiusPx, nextBodyStyled);
             }
         }
     }

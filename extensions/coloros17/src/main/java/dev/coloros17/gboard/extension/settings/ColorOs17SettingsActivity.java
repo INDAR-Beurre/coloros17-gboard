@@ -31,6 +31,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedCallback;
@@ -48,10 +49,12 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.util.List;
 
+import dev.coloros17.gboard.extension.blur.ColorOs17BlurController;
 import dev.coloros17.gboard.extension.drawable.CouiGlassKeyDrawable;
 import dev.coloros17.gboard.extension.drawable.CouiVectorIcons;
 import dev.coloros17.gboard.extension.glass.GlassPictures;
 import dev.coloros17.gboard.extension.glass.GlassTone;
+import dev.coloros17.gboard.extension.glass.ScreenGlassStyle;
 import dev.coloros17.gboard.extension.motion.OplusHaptics;
 import dev.coloros17.gboard.extension.offline.OfflineSettings;
 import dev.coloros17.gboard.extension.theme.ColorOs17Palette;
@@ -116,12 +119,15 @@ public final class ColorOs17SettingsActivity extends Activity {
     private Typeface fontMedium;
     private Typeface fontSemiBold;
 
+    private FrameLayout windowContainer;
+    private ScreenPreviewBackdropView previewBackdrop;
     private LinearLayout rootLayout;
     private FrameLayout topBarHost;
     private ScrollView scrollView;
     private LinearLayout contentColumn;
     private LinearLayout pinnedInputHost;
     private EditText pinnedInput;
+    private boolean screenPreviewActive;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -252,6 +258,13 @@ public final class ColorOs17SettingsActivity extends Activity {
     }
 
     private void initShell() {
+        windowContainer = new FrameLayout(this);
+
+        previewBackdrop = new ScreenPreviewBackdropView(this, density);
+        previewBackdrop.setVisibility(View.GONE);
+        windowContainer.addView(previewBackdrop, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setFitsSystemWindows(true);
@@ -291,7 +304,25 @@ public final class ColorOs17SettingsActivity extends Activity {
         rootLayout.addView(pinnedInputHost, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        setContentView(rootLayout);
+        windowContainer.addView(rootLayout, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowContainer.setOnApplyWindowInsetsListener((v, insets) -> {
+                if (screenPreviewActive) {
+                    android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                    android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                    int bottomPad = Math.max(bars.bottom, ime.bottom);
+                    rootLayout.setPadding(bars.left, bars.top, bars.right, bottomPad);
+                    previewBackdrop.setImeBottomPx(ime.bottom);
+                    return WindowInsets.CONSUMED;
+                }
+                rootLayout.setPadding(0, 0, 0, 0);
+                return v.onApplyWindowInsets(insets);
+            });
+        }
+
+        setContentView(windowContainer);
     }
 
     private void renderCurrentPage(int restoreScrollY) {
@@ -308,7 +339,25 @@ public final class ColorOs17SettingsActivity extends Activity {
         accentColor = (palette.enterAccent & 0x00FFFFFF) == 0 ? 0xFF0080FF : (palette.enterAccent | 0xFF000000);
 
         int pageBg = uiDark ? 0xFF000000 : 0xFFF2F3F5;
-        rootLayout.setBackgroundColor(pageBg);
+        SharedPreferences spPreview = ColorOs17Prefs.prefs(this);
+        String activeGlassPic = GlassPictures.resolve(this, spPreview);
+        int previewMode = spPreview == null ? ColorOs17Prefs.PREVIEW_BG_COLOR
+                : clamp(spPreview.getInt(ColorOs17Prefs.KEY_SCREEN_PREVIEW_BG, ColorOs17Prefs.PREVIEW_BG_COLOR),
+                ColorOs17Prefs.PREVIEW_BG_COLOR, ColorOs17Prefs.PREVIEW_BG_PLAIN);
+        boolean wantScreenPreview = currentPage == PAGE_LIQUID_GLASS
+                && GlassPictures.isScreen(activeGlassPic)
+                && previewMode != ColorOs17Prefs.PREVIEW_BG_PLAIN
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
+        applyScreenPreviewWindowMode(wantScreenPreview, previewMode, pageBg);
+        if (wantScreenPreview) {
+            rootLayout.setBackgroundColor(Color.TRANSPARENT);
+            topBarHost.setBackgroundColor(pageBg);
+            scrollView.setBackgroundColor(pageBg);
+        } else {
+            rootLayout.setBackgroundColor(pageBg);
+            topBarHost.setBackgroundColor(Color.TRANSPARENT);
+            scrollView.setBackgroundColor(Color.TRANSPARENT);
+        }
 
         // Rebuild top bar
         topBarHost.removeAllViews();
@@ -560,6 +609,7 @@ public final class ColorOs17SettingsActivity extends Activity {
 
         SharedPreferences sp = ColorOs17Prefs.prefs(this);
         String activePicture = GlassPictures.resolve(this, sp);
+        boolean isScreen = GlassPictures.isScreen(activePicture);
         boolean isLive = GlassPictures.isLive(activePicture);
         boolean isField = GlassPictures.isField(activePicture);
         boolean isThemeAware = GlassPictures.isThemeAware(activePicture);
@@ -568,29 +618,53 @@ public final class ColorOs17SettingsActivity extends Activity {
                 ColorOs17Prefs.GLASS_KIND_CLEAR, ColorOs17Prefs.GLASS_KIND_FROSTED);
         int dimPct = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_DIM
                 : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_DIM, ColorOs17Prefs.DEFAULT_GLASS_DIM), 0, 80);
-        int liveTheme = sp == null ? ColorOs17Prefs.THEME_AUTO
-                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, ColorOs17Prefs.THEME_AUTO),
-                ColorOs17Prefs.THEME_AUTO, ColorOs17Prefs.THEME_LIGHT);
+        int appearTheme = sp == null ? ColorOs17Prefs.THEME_AUTO
+                : clamp(sp.getInt(isScreen ? ColorOs17Prefs.KEY_SCREEN_THEME : ColorOs17Prefs.KEY_GLASS_LIVE_THEME,
+                ColorOs17Prefs.THEME_AUTO), ColorOs17Prefs.THEME_AUTO, ColorOs17Prefs.THEME_LIGHT);
         boolean systemDark = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        boolean appearanceDark = liveTheme == ColorOs17Prefs.THEME_AUTO ? systemDark
-                : (liveTheme == ColorOs17Prefs.THEME_DARK);
+        boolean appearanceDark = appearTheme == ColorOs17Prefs.THEME_AUTO ? systemDark
+                : (appearTheme == ColorOs17Prefs.THEME_DARK);
 
-        // 1. Backdrop & Wallpaper Carousel (Optical Silk presets first, then Panta artworks + custom photos)
+        // 1. Backdrop & Wallpaper Carousel (Screen Glass first, then Optical Silk, Panta artworks + custom photos)
         addSectionHeader("Backdrop & silk field");
         LinearLayout picCard = addGroupCard();
         addGlassPictureCarousel(picCard, activePicture);
-        addCaptionRow(picCard, isLive
-                ? "Live Silk blends real cross-window app blur with sculpted silk light folds that every key bends via Snell's law."
-                : (isField
-                        ? "Minimal optical silk light folds engineered to make every glass edge visibly bend light without busy photos. Each preset saves its own tuning."
-                        : "Refracts the selected high-resolution wallpaper through every key's curved edge. Each picture remembers its own settings."));
+        String backdropCaption;
+        if (isScreen) {
+            int sBlur = sp == null ? ScreenGlassStyle.DEFAULT_BLUR_PX
+                    : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_BLUR, ScreenGlassStyle.DEFAULT_BLUR_PX),
+                    ScreenGlassStyle.MIN_BLUR_PX, ScreenGlassStyle.MAX_BLUR_PX);
+            boolean blurAvailable = ColorOs17BlurController.isCrossWindowBlurSupported(this);
+            if (sBlur == 0) {
+                backdropCaption = "The app behind your keyboard is visible without blur.";
+            } else if (!blurAvailable) {
+                backdropCaption = "Screen blur is currently unavailable (for example under Battery Saver). A stronger frost keeps the keyboard readable.";
+            } else {
+                backdropCaption = "Blur the app behind your keyboard and let its colors shine through transparent glass keys.";
+            }
+        } else if (isLive) {
+            backdropCaption = "Live Silk blends real cross-window app blur with sculpted silk light folds that every key bends via Snell's law.";
+        } else if (isField) {
+            backdropCaption = "Minimal optical silk light folds engineered to make every glass edge visibly bend light without busy photos. Each preset saves its own tuning.";
+        } else {
+            backdropCaption = "Refracts the selected high-resolution wallpaper through every key's curved edge. Each picture remembers its own settings.";
+        }
+        addCaptionRow(picCard, backdropCaption);
         if (GlassPictures.isOwn(activePicture)) {
             addDivider(picCard);
             addActionRow(picCard,
                     "Remove this custom photo",
                     "Delete " + GlassPictures.displayName(this, activePicture) + " and switch back.",
                     () -> confirmDeletePhoto(activePicture));
+        }
+
+        if (isScreen) {
+            populateScreenGlassControls(sp, cfg, appearanceDark, appearTheme);
+            // Shared Shape, Keys, Typography & Motion cards
+            addShapeAndKeysSection(cfg, true);
+            addMotionAndHapticsSection(cfg);
+            return;
         }
 
         // 2. Live Backdrop / Theme Appearance OR Picture Framing
@@ -604,7 +678,7 @@ public final class ColorOs17SettingsActivity extends Activity {
 
             addSegmentRow(liveCard, "Live Silk appearance",
                     new String[]{"Auto", "Dark", "Light"},
-                    liveTheme, idx -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, idx, true));
+                    appearTheme, idx -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, idx, true));
             addDivider(liveCard);
             addSliderRow(liveCard, "Live backdrop blur", 0, 96, liveBlur, "px",
                     val -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_BLUR, val, false));
@@ -617,7 +691,7 @@ public final class ColorOs17SettingsActivity extends Activity {
                 LinearLayout appearCard = addGroupCard();
                 addSegmentRow(appearCard, "Monet Silk appearance",
                         new String[]{"Auto", "Dark", "Light"},
-                        liveTheme, idx -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, idx, true));
+                        appearTheme, idx -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, idx, true));
             }
             addSectionHeader(isField ? "Silk framing" : "Picture framing");
             LinearLayout frameCard = addGroupCard();
@@ -772,6 +846,173 @@ public final class ColorOs17SettingsActivity extends Activity {
         // 7. Shared Shape, Keys, Typography & Motion cards
         addShapeAndKeysSection(cfg, true);
         addMotionAndHapticsSection(cfg);
+    }
+
+    /** Dedicated Screen Glass settings sections (zero irrelevant wallpaper/silk controls). */
+    private void populateScreenGlassControls(
+            SharedPreferences sp, ColorOs17Prefs.Config cfg, boolean appearanceDark, int appearTheme) {
+        int blurPx = sp == null ? ScreenGlassStyle.DEFAULT_BLUR_PX
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_BLUR, ScreenGlassStyle.DEFAULT_BLUR_PX),
+                ScreenGlassStyle.MIN_BLUR_PX, ScreenGlassStyle.MAX_BLUR_PX);
+        int rawPanel = sp == null ? ScreenGlassStyle.DEFAULT_PANEL_AUTO
+                : sp.getInt(ColorOs17Prefs.KEY_SCREEN_PANEL, ScreenGlassStyle.DEFAULT_PANEL_AUTO);
+        int panelPct = rawPanel < 0
+                ? (appearanceDark ? ScreenGlassStyle.DEFAULT_PANEL_DARK_PCT : ScreenGlassStyle.DEFAULT_PANEL_LIGHT_PCT)
+                : clamp(rawPanel, ScreenGlassStyle.MIN_PANEL_PCT, ScreenGlassStyle.MAX_PANEL_PCT);
+        int keysPct = sp == null ? ScreenGlassStyle.DEFAULT_KEY_OPACITY_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_KEYS, ScreenGlassStyle.DEFAULT_KEY_OPACITY_PCT),
+                ScreenGlassStyle.MIN_KEY_PCT, ScreenGlassStyle.MAX_KEY_PCT);
+        int bevelPct = sp == null ? ScreenGlassStyle.DEFAULT_BEVEL_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_BEVEL, ScreenGlassStyle.DEFAULT_BEVEL_PCT),
+                ScreenGlassStyle.MIN_BEVEL_PCT, ScreenGlassStyle.MAX_BEVEL_PCT);
+        int shinePct = sp == null ? ScreenGlassStyle.DEFAULT_SHINE_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_SHINE, ScreenGlassStyle.DEFAULT_SHINE_PCT),
+                ScreenGlassStyle.MIN_SHINE_PCT, ScreenGlassStyle.MAX_SHINE_PCT);
+        int prismPct = sp == null ? ScreenGlassStyle.DEFAULT_PRISM_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_PRISM, ScreenGlassStyle.DEFAULT_PRISM_PCT),
+                ScreenGlassStyle.MIN_PRISM_PCT, ScreenGlassStyle.MAX_PRISM_PCT);
+        int shadowPct = sp == null ? ScreenGlassStyle.DEFAULT_SHADOW_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_SHADOW, ScreenGlassStyle.DEFAULT_SHADOW_PCT),
+                ScreenGlassStyle.MIN_SHADOW_PCT, ScreenGlassStyle.MAX_SHADOW_PCT);
+        int pressPct = sp == null ? ScreenGlassStyle.DEFAULT_PRESS_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_PRESS, ScreenGlassStyle.DEFAULT_PRESS_PCT),
+                ScreenGlassStyle.MIN_PRESS_PCT, ScreenGlassStyle.MAX_PRESS_PCT);
+        int rawHeader = sp == null ? ScreenGlassStyle.DEFAULT_HEADER_AUTO
+                : sp.getInt(ColorOs17Prefs.KEY_SCREEN_HEADER, ScreenGlassStyle.DEFAULT_HEADER_AUTO);
+        int headerPct = rawHeader < 0
+                ? (appearanceDark ? ScreenGlassStyle.DEFAULT_HEADER_DARK_PCT : ScreenGlassStyle.DEFAULT_HEADER_LIGHT_PCT)
+                : clamp(rawHeader, ScreenGlassStyle.MIN_HEADER_PCT, ScreenGlassStyle.MAX_HEADER_PCT);
+        int fadeDp = sp == null ? ScreenGlassStyle.DEFAULT_FADE_DP
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_FADE, ScreenGlassStyle.DEFAULT_FADE_DP),
+                ScreenGlassStyle.MIN_FADE_DP, ScreenGlassStyle.MAX_FADE_DP);
+        int densePct = sp == null ? ScreenGlassStyle.DEFAULT_DENSE_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_DENSE, ScreenGlassStyle.DEFAULT_DENSE_PCT),
+                ScreenGlassStyle.MIN_DENSE_PCT, ScreenGlassStyle.MAX_DENSE_PCT);
+        int actionPct = sp == null ? ScreenGlassStyle.DEFAULT_ACTION_PCT
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_ACTION, ScreenGlassStyle.DEFAULT_ACTION_PCT),
+                ScreenGlassStyle.MIN_ACTION_PCT, ScreenGlassStyle.MAX_ACTION_PCT);
+        boolean enhancedRead = sp != null && sp.contains(ColorOs17Prefs.KEY_SCREEN_CONTRAST)
+                ? sp.getBoolean(ColorOs17Prefs.KEY_SCREEN_CONTRAST, false)
+                : ColorOs17Prefs.isHighTextContrastActive(this);
+        int previewBg = sp == null ? ColorOs17Prefs.PREVIEW_BG_COLOR
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_SCREEN_PREVIEW_BG, ColorOs17Prefs.PREVIEW_BG_COLOR),
+                ColorOs17Prefs.PREVIEW_BG_COLOR, ColorOs17Prefs.PREVIEW_BG_PLAIN);
+
+        // 2. Live screen blur & transparency
+        addSectionHeader("Live screen blur");
+        LinearLayout blurCard = addGroupCard();
+        addSegmentRow(blurCard, "Appearance",
+                new String[]{"Auto", "Dark", "Light"},
+                appearTheme, idx -> saveInt(ColorOs17Prefs.KEY_SCREEN_THEME, idx, true));
+        addDivider(blurCard);
+        addSegmentRow(blurCard, "Preview background",
+                new String[]{"Color", "White", "Black", "Plain"},
+                previewBg, idx -> saveInt(ColorOs17Prefs.KEY_SCREEN_PREVIEW_BG, idx, true));
+        addDivider(blurCard);
+        addSliderRow(blurCard, "Screen blur", ScreenGlassStyle.MIN_BLUR_PX, ScreenGlassStyle.MAX_BLUR_PX, blurPx, "px",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_BLUR, val, false));
+        addDivider(blurCard);
+        addSliderRow(blurCard, "Panel frost", ScreenGlassStyle.MIN_PANEL_PCT, ScreenGlassStyle.MAX_PANEL_PCT, panelPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_PANEL, val, false));
+        addDivider(blurCard);
+        addSliderRow(blurCard, "Key glass opacity", ScreenGlassStyle.MIN_KEY_PCT, ScreenGlassStyle.MAX_KEY_PCT, keysPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_KEYS, val, false));
+        addDivider(blurCard);
+        addSwitchRow(blurCard, "Enhanced readability",
+                "Adds a soft compact contrast backing directly behind each letter while keeping glass edges clear.",
+                enhancedRead, val -> saveBool(ColorOs17Prefs.KEY_SCREEN_CONTRAST, val, false));
+
+        // 3. Glass optics & reflections
+        addSectionHeader("Glass optics & lighting");
+        LinearLayout opticsCard = addGroupCard();
+        addSliderRow(opticsCard, "Bevel width", ScreenGlassStyle.MIN_BEVEL_PCT, ScreenGlassStyle.MAX_BEVEL_PCT, bevelPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_BEVEL, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Edge shine", ScreenGlassStyle.MIN_SHINE_PCT, ScreenGlassStyle.MAX_SHINE_PCT, shinePct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_SHINE, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Prism shimmer", ScreenGlassStyle.MIN_PRISM_PCT, ScreenGlassStyle.MAX_PRISM_PCT, prismPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_PRISM, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Shadow depth", ScreenGlassStyle.MIN_SHADOW_PCT, ScreenGlassStyle.MAX_SHADOW_PCT, shadowPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_SHADOW, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Press light", ScreenGlassStyle.MIN_PRESS_PCT, ScreenGlassStyle.MAX_PRESS_PCT, pressPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_PRESS, val, false));
+
+        // 4. Toolbar, dense panels & Enter jewel
+        addSectionHeader("Toolbar, panels & Enter key");
+        LinearLayout panelCard = addGroupCard();
+        addSliderRow(panelCard, "Toolbar frost", ScreenGlassStyle.MIN_HEADER_PCT, ScreenGlassStyle.MAX_HEADER_PCT, headerPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_HEADER, val, false));
+        addDivider(panelCard);
+        addSliderRow(panelCard, "Toolbar fade", ScreenGlassStyle.MIN_FADE_DP, ScreenGlassStyle.MAX_FADE_DP, fadeDp, "dp",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_FADE, val, false));
+        addDivider(panelCard);
+        addSliderRow(panelCard, "Dense panel frost", ScreenGlassStyle.MIN_DENSE_PCT, ScreenGlassStyle.MAX_DENSE_PCT, densePct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_DENSE, val, false));
+        addDivider(panelCard);
+        addSliderRow(panelCard, "Enter jewel opacity", ScreenGlassStyle.MIN_ACTION_PCT, ScreenGlassStyle.MAX_ACTION_PCT, actionPct, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_ACTION, val, false));
+
+        // 5. Letter ink
+        addSectionHeader("Letter ink");
+        LinearLayout inkCard = addGroupCard();
+        int inkMode = sp == null ? ColorOs17Prefs.INK_AUTO
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_INK, ColorOs17Prefs.INK_AUTO),
+                ColorOs17Prefs.INK_AUTO, ColorOs17Prefs.INK_CUSTOM);
+        addSegmentRow(inkCard, "Letter ink",
+                new String[]{"Auto", "White", "Black", "Custom"},
+                inkMode, idx -> saveInt(ColorOs17Prefs.KEY_GLASS_INK, idx, true));
+        if (inkMode == ColorOs17Prefs.INK_CUSTOM) {
+            addDivider(inkCard);
+            int letterIdx = sp == null ? 1
+                    : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_LETTER, 1), 0, GlassTone.LETTER_INKS.length - 1);
+            addLetterInkPicker(inkCard, letterIdx);
+        }
+
+        // 6. Accent & Rambler bar
+        addSectionHeader("Accent & Rambler bar");
+        LinearLayout accentCard = addGroupCard();
+        int storedGlassAccent = sp == null ? 0 : sp.getInt(ColorOs17Prefs.KEY_GLASS_ACCENT_COLOR, 0);
+        int[] proposed = GlassPictures.proposeAccents(this, GlassPictures.SCREEN, 0f, appearanceDark);
+        addGlassAccentPicker(accentCard, storedGlassAccent, proposed, true);
+        addDivider(accentCard);
+        addRamblerBarControls(accentCard, cfg);
+    }
+
+    private void applyScreenPreviewWindowMode(boolean enable, int previewMode, int pageBg) {
+        Window win = getWindow();
+        if (previewBackdrop != null) {
+            previewBackdrop.setMode(previewMode);
+            previewBackdrop.setVisibility(enable ? View.VISIBLE : View.GONE);
+        }
+        if (enable == screenPreviewActive) {
+            return;
+        }
+        screenPreviewActive = enable;
+        if (win == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                if (enable) {
+                    win.setDecorFitsSystemWindows(false);
+                    win.setSoftInputMode(
+                            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED);
+                    rootLayout.setFitsSystemWindows(false);
+                    windowContainer.requestApplyInsets();
+                } else {
+                    win.setDecorFitsSystemWindows(true);
+                    win.setSoftInputMode(
+                            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED);
+                    rootLayout.setPadding(0, 0, 0, 0);
+                    rootLayout.setFitsSystemWindows(true);
+                    windowContainer.requestApplyInsets();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private void addGlassPictureCarousel(LinearLayout card, String activePicture) {
@@ -1918,7 +2159,10 @@ public final class ColorOs17SettingsActivity extends Activity {
             if (window == null) return;
             window.setBackgroundDrawable(new ColorDrawable(bgColor));
             window.setStatusBarColor(bgColor);
-            window.setNavigationBarColor(bgColor);
+            window.setNavigationBarColor(screenPreviewActive ? Color.TRANSPARENT : bgColor);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.setNavigationBarContrastEnforced(!screenPreviewActive);
+            }
             View decor = window.peekDecorView();
             if (decor == null) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -2044,6 +2288,99 @@ public final class ColorOs17SettingsActivity extends Activity {
             int g = Math.round(Color.green(c0) * inv + Color.green(c1) * t);
             int b = Math.round(Color.blue(c0) * inv + Color.blue(c1) * t);
             return Color.argb(a, r, g, b);
+        }
+    }
+
+    /**
+     * Full-window preview backdrop belonging strictly to the Settings Activity underneath the IME
+     * window so the user immediately sees real live cross-window blur through Screen Glass while
+     * dragging sliders. Never painted into Gboard's own keyboard renderer.
+     */
+    private static final class ScreenPreviewBackdropView extends View {
+        private final float density;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private int mode = ColorOs17Prefs.PREVIEW_BG_COLOR;
+        private int imeBottomPx;
+
+        ScreenPreviewBackdropView(Context ctx, float density) {
+            super(ctx);
+            this.density = density;
+        }
+
+        void setMode(int mode) {
+            if (this.mode != mode) {
+                this.mode = mode;
+                invalidate();
+            }
+        }
+
+        void setImeBottomPx(int imeBottomPx) {
+            if (this.imeBottomPx != imeBottomPx) {
+                this.imeBottomPx = imeBottomPx;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            if (mode == ColorOs17Prefs.PREVIEW_BG_WHITE) {
+                canvas.drawColor(0xFFFFFFFF);
+                paint.setColor(0xFFF0F3F8);
+                float top = h - Math.max(h * 0.45f, imeBottomPx);
+                rect.set(16f * density, top + 20f * density, w - 16f * density, top + 96f * density);
+                canvas.drawRoundRect(rect, 22f * density, 22f * density, paint);
+                return;
+            }
+            if (mode == ColorOs17Prefs.PREVIEW_BG_BLACK) {
+                canvas.drawColor(0xFF000000);
+                paint.setColor(0xFF141820);
+                float top = h - Math.max(h * 0.45f, imeBottomPx);
+                rect.set(16f * density, top + 20f * density, w - 16f * density, top + 96f * density);
+                canvas.drawRoundRect(rect, 22f * density, 22f * density, paint);
+                return;
+            }
+
+            // Rich Color preview: large 72-160 dp shapes in the IME region so their structure survives 32px blur
+            canvas.drawColor(0xFF131926);
+            float regionH = imeBottomPx > 80 * density ? imeBottomPx : h * 0.46f;
+            float baseTop = h - regionH;
+
+            // Coral circular avatar (left-upper)
+            paint.setColor(0xFFFF6450);
+            float avR = 46f * density;
+            canvas.drawCircle(56f * density, baseTop + 56f * density, avR, paint);
+
+            // Large cobalt rounded chat bubble (right-upper)
+            paint.setColor(0xFF2872FF);
+            rect.set(w * 0.34f, baseTop + 18f * density, w - 16f * density, baseTop + 114f * density);
+            canvas.drawRoundRect(rect, 28f * density, 28f * density, paint);
+
+            // Mint row card (left-middle)
+            paint.setColor(0xFF22CFA0);
+            rect.set(16f * density, baseTop + 124f * density, w * 0.58f, baseTop + 208f * density);
+            canvas.drawRoundRect(rect, 26f * density, 26f * density, paint);
+
+            // Soft violet card (right-middle/lower)
+            paint.setColor(0xFF9160FF);
+            rect.set(w * 0.50f, baseTop + 150f * density, w - 16f * density, baseTop + 266f * density);
+            canvas.drawRoundRect(rect, 28f * density, 28f * density, paint);
+
+            // Warm amber pill (lower-left, extending toward the nav bar)
+            paint.setColor(0xFFFFA834);
+            rect.set(22f * density, baseTop + 226f * density, w * 0.52f, h - 18f * density);
+            canvas.drawRoundRect(rect, 26f * density, 26f * density, paint);
+
+            // Neutral text-like bars across bubbles for spatial contrast
+            paint.setColor(0x55FFFFFF);
+            rect.set(w * 0.40f, baseTop + 44f * density, w - 38f * density, baseTop + 58f * density);
+            canvas.drawRoundRect(rect, 7f * density, 7f * density, paint);
+            rect.set(w * 0.40f, baseTop + 70f * density, w - 76f * density, baseTop + 84f * density);
+            canvas.drawRoundRect(rect, 7f * density, 7f * density, paint);
         }
     }
 

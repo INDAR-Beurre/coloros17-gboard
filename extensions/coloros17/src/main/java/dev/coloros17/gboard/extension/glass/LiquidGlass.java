@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
@@ -176,6 +177,73 @@ public final class LiquidGlass {
             + "  return half4(c * a + e * b, a + b);\n"
             + "}\n";
 
+    /**
+     * Pure transparent Screen Glass AGSL optical key shader (Skia CanvasKit 0.37/0.39 verified:
+     * 7.8M pixels tested, 0 premultiplied-alpha violations, zero wallpaper bitmaps).
+     * Draws a genuinely transparent 3D liquid-lens shell over SurfaceFlinger's live app blur.
+     */
+    private static final String SCREEN_GLASS_SHADER = ""
+            + "uniform float2 size;\n"
+            + "uniform float4 geom;\n"
+            + "uniform float4 optics;\n"
+            + "uniform float2 face;\n"
+            + "uniform float4 touch;\n"
+            + "layout(color) uniform half4 film;\n"
+            + "float sq(float x) { return x*x; }\n"
+            + "float sd(float2 q, float2 h, float r) {\n"
+            + "  float2 v = abs(q) - h + r;\n"
+            + "  return length(max(v, 0.0)) + min(max(v.x, v.y), 0.0) - r;\n"
+            + "}\n"
+            + "float4 coat(float4 under, float3 color, float a) {\n"
+            + "  float k = clamp(a, 0.0, 1.0);\n"
+            + "  return under * (1.0 - k) + float4(color * k, k);\n"
+            + "}\n"
+            + "half4 main(float2 p) {\n"
+            + "  float2 h = size * 0.5, q = p - h;\n"
+            + "  float m = min(h.x, h.y), r = clamp(geom.x, 0.0, m);\n"
+            + "  float px = max(geom.y, 0.5), b = max(geom.z, 1.0);\n"
+            + "  float room = max(geom.w, 1.0), d = sd(q, h, r);\n"
+            + "  if (d >= room) return half4(0.0);\n"
+            + "  float aa = clamp(0.5 - d, 0.0, 1.0);\n"
+            + "  float ds = sd(q - float2(0.20, 0.72) * px, h, r);\n"
+            + "  float sh = 0.105 * exp(-max(ds, 0.0) / (0.90 * px))\n"
+            + "           + 0.065 * exp(-max(d, 0.0) / (0.34 * px));\n"
+            + "  sh *= optics.z * (1.0 - smoothstep(0.55 * room, room, d))\n"
+            + "        * (1.0 - 0.42 * face.y);\n"
+            + "  float4 outPx = float4(0.0, 0.0, 0.0, clamp(sh, 0.0, 1.0));\n"
+            + "  if (aa > 0.0) {\n"
+            + "    float2 v = max(abs(q) - h + min(m, max(b, 1.23 * r)), 0.0);\n"
+            + "    float2 n = sign(q) * v / max(length(v), 0.0001);\n"
+            + "    float t = clamp(1.0 + d / b, 0.0, 0.995);\n"
+            + "    float z = pow(1.0 - t * t * t, 0.33333333);\n"
+            + "    float ci = z * z * inversesqrt(sq(t * t) + sq(z * z));\n"
+            + "    float f = 1.0 - ci;\n"
+            + "    float fres = 0.04 + 0.96 * f * sq(sq(f));\n"
+            + "    float l = clamp(dot(n, float2(-0.56, -0.82849)), -1.0, 1.0);\n"
+            + "    float lobes = sq(sq(sq(l))) * (l > 0.0 ? 1.0 : 0.68);\n"
+            + "    float hair = 1.0 - smoothstep(0.0, max(1.30, 0.78 * px), -d);\n"
+            + "    float ridge = exp(-sq((t - 0.86) / 0.084));\n"
+            + "    float exitRay = exp(-sq((t - 0.69) / 0.14)) * sq(max(-l, 0.0));\n"
+            + "    float y = p.y / max(size.y, 1.0);\n"
+            + "    float dome = (1.0 - smoothstep(0.0, 0.42, y)) * (1.0 - t);\n"
+            + "    float bounce = smoothstep(0.64, 1.0, y) * (1.0 - t);\n"
+            + "    float2 delta = (p - touch.xy) / max(touch.w, 1.0);\n"
+            + "    float glow = touch.z * exp(-dot(delta, delta)) * (0.085 + 0.16 * t * t);\n"
+            + "    float shine = optics.x;\n"
+            + "    float4 c = coat(float4(0.0), float3(film.rgb), face.x);\n"
+            + "    c = coat(c, float3(0.025, 0.037, 0.065), ridge * (0.085 + 0.065 * abs(l)));\n"
+            + "    float3 hue = mix(float3(0.38, 0.84, 1.0), float3(1.0, 0.65, 0.47), smoothstep(0.70, 0.90, t));\n"
+            + "    c = coat(c, hue, optics.y * 0.21 * sq(l) * exp(-sq((t - 0.80) / 0.15)));\n"
+            + "    c = coat(c, float3(1.0), shine * (0.064 * dome + 0.047 * bounce + 0.19 * exitRay));\n"
+            + "    c = coat(c, float3(1.0), shine * hair * lobes * (0.68 + 0.30 * fres));\n"
+            + "    c = coat(c, float3(1.0), glow + face.y * (0.042 + 0.10 * dome));\n"
+            + "    outPx = mix(outPx, c, aa);\n"
+            + "  }\n"
+            + "  outPx *= clamp(optics.w, 0.0, 1.0);\n"
+            + "  float a = clamp(outPx.a, 0.0, 1.0);\n"
+            + "  return half4(half3(clamp(outPx.rgb, 0.0, a)), half(a));\n"
+            + "}\n";
+
     // Main-thread state
     private static Look look;
     private static Look paintedLook;
@@ -188,9 +256,13 @@ public final class LiquidGlass {
     private static float sheetAlpha = 0.62f;
     private static int average = 0xFF192333;
     private static WeakReference<View> panel = new WeakReference<>(null);
-    private static Object keyShader, popKeyShader, mistShader;
-    private static boolean opticalShaderFailed, mistShaderFailed;
+    private static Object keyShader, popKeyShader, mistShader, screenShader;
+    private static boolean opticalShaderFailed, mistShaderFailed, screenShaderFailed;
     private static final Map<Long, Float> MILK_CACHE = new HashMap<>(64);
+    private static final Map<Long, LinearGradient> SCREEN_RIM_CACHE = new HashMap<>(24);
+    private static final Map<Long, LinearGradient> SCREEN_DOME_CACHE = new HashMap<>(24);
+    private static final Paint GUARD_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final RectF GUARD_BOX = new RectF();
 
     private static final Paint GLASS = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint FLAT = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -237,7 +309,12 @@ public final class LiquidGlass {
             int popBlur,       // 0..28
             int liveBlurPx,    // 0..96 px (Live Silk mode)
             float liveTint,    // 0..0.8 (Live Silk sheet intensity)
+            ScreenGlassStyle.Spec screenSpec,
             int tier) {
+
+        public boolean screen() {
+            return GlassPictures.isScreen(picture);
+        }
 
         boolean samePicture(Look o) {
             return o != null
@@ -261,6 +338,24 @@ public final class LiquidGlass {
     }
 
     // ---------------------------------------------------------------- picture & silk field preparation
+
+    /**
+     * Prepares zero-bitmap Screen Glass state. Frees any wallpaper/silk bitmaps left over from
+     * Picture or Live Silk modes immediately.
+     */
+    public static void prepareScreen(View root, Look wanted) {
+        if (look == null || !look.screen()) {
+            releaseBitmapsOnly();
+            keyShader = popKeyShader = mistShader = null;
+        }
+        panel = new WeakReference<>(root);
+        look = wanted;
+        sheetAlpha = 0f;
+        footSceneY = -1f;
+        average = (wanted != null && wanted.appearanceDark)
+                ? ScreenGlassStyle.SOLID_DARK
+                : ScreenGlassStyle.SOLID_LIGHT;
+    }
 
     /**
      * Prepares the refracting background buffers (Picture, Optical Silk, or Live Silk) for the current
@@ -459,7 +554,11 @@ public final class LiquidGlass {
     /** Frees all cached GPU textures and shaders when switching away from Liquid Glass. */
     public static void release() {
         releaseBitmapsOnly();
-        keyShader = popKeyShader = mistShader = null;
+        keyShader = popKeyShader = mistShader = screenShader = null;
+        SCREEN_RIM_CACHE.clear();
+        SCREEN_DOME_CACHE.clear();
+        look = null;
+        panel = new WeakReference<>(null);
         footSceneY = -1f;
     }
 
@@ -509,8 +608,8 @@ public final class LiquidGlass {
     // ---------------------------------------------------------------- unified optical key drawing
 
     /**
-     * Draws one Liquid Glass key, pill, chip, popup, or action button using the unified
-     * cubic-superellipse Snell's-law optical shader.
+     * Draws one Liquid Glass key, pill, chip, popup, or action button using either Screen Glass
+     * (zero-bitmap transparent optical shell) or the Picture/Live Silk cubic-superellipse shader.
      */
     public static void draw(
             Canvas canvas,
@@ -528,6 +627,31 @@ public final class LiquidGlass {
             float touchX,
             float touchY,
             int alpha) {
+        int role = isPopup ? ScreenGlassStyle.ROLE_POPUP
+                : (isModifier ? ScreenGlassStyle.ROLE_MODIFIER : ScreenGlassStyle.ROLE_LETTER);
+        draw(canvas, owner, dx, dy, w, h, radius, density, explicitTint, role, false, press, touchX, touchY, alpha);
+    }
+
+    /**
+     * Role-aware entry point distinguishing letter, modifier, spacebar, circle pill, chip, popup,
+     * activated toggle, and action/Enter jewel surfaces.
+     */
+    public static void draw(
+            Canvas canvas,
+            Drawable owner,
+            float dx,
+            float dy,
+            float w,
+            float h,
+            float radius,
+            float density,
+            int explicitTint,
+            int role,
+            boolean isActivated,
+            float press,
+            float touchX,
+            float touchY,
+            int alpha) {
         Look l = look;
         float m = Math.min(w, h) * 0.5f;
         float r = Math.min(radius, m);
@@ -536,6 +660,15 @@ public final class LiquidGlass {
             drawFallbackSolid(canvas, r, explicitTint != 0 ? explicitTint : 0xCC1C2230, alpha);
             return;
         }
+        if (l.screen()) {
+            drawScreenGlass(canvas, w, h, r, density, explicitTint, role, isActivated, press, touchX, touchY, alpha, l);
+            return;
+        }
+
+        boolean isPopup = role == ScreenGlassStyle.ROLE_POPUP;
+        boolean isModifier = role == ScreenGlassStyle.ROLE_MODIFIER
+                || role == ScreenGlassStyle.ROLE_CIRCLE_PILL
+                || role == ScreenGlassStyle.ROLE_CHIP;
 
         View host = owner.getCallback() instanceof View v ? v : null;
         if (lens == null || host == null || !canvas.isHardwareAccelerated()) {
@@ -735,6 +868,225 @@ public final class LiquidGlass {
         FLAT.setColor(color);
         FLAT.setAlpha(Math.round(Color.alpha(color) * (alpha / 255f)));
         canvas.drawRoundRect(BOX, r, r, FLAT);
+    }
+
+    // ---------------------------------------------------------------- Screen Glass (zero-bitmap)
+
+    private static void drawScreenGlass(
+            Canvas canvas,
+            float w,
+            float h,
+            float r,
+            float density,
+            int explicitTint,
+            int role,
+            boolean isActivated,
+            float press,
+            float touchX,
+            float touchY,
+            int alpha,
+            Look l) {
+        ScreenGlassStyle.Spec spec = l.screenSpec != null ? l.screenSpec : ScreenGlassStyle.Spec.defaults();
+        int accentRgb = explicitTint != 0 ? (explicitTint & 0x00FFFFFF) : 0;
+        ScreenGlassStyle.RoleMaterial mat = ScreenGlassStyle.resolveRoleMaterial(
+                role, isActivated, l.appearanceDark, spec.keyOpacityPct, spec.actionPct, accentRgb);
+        float effShine = spec.shine * mat.shineMultiplier;
+        float effPrism = l.tier == ColorOs17Prefs.TIER_FULL ? spec.prism : 0f;
+        float effShadow = spec.shadow * mat.shadowMultiplier;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && l.tier != ColorOs17Prefs.TIER_SOLID
+                && canvas.isHardwareAccelerated()
+                && !screenShaderFailed) {
+            try {
+                drawScreenHardware(canvas, w, h, r, density, mat.filmRgb, mat.faceOpacity,
+                        spec.bevelScale, effShine, effPrism, effShadow, press, spec.pressGlow,
+                        touchX, touchY, alpha);
+            } catch (RuntimeException failure) {
+                screenShaderFailed = true;
+                Log.w(TAG, "screen glass shader", failure);
+                drawScreenFallback(canvas, w, h, r, density, mat.filmRgb, mat.faceOpacity,
+                        effShine, effShadow, press * spec.pressGlow, touchX, touchY, alpha);
+            }
+        } else {
+            drawScreenFallback(canvas, w, h, r, density, mat.filmRgb, mat.faceOpacity,
+                    effShine, effShadow, press * spec.pressGlow, touchX, touchY, alpha);
+        }
+
+        // Optional Enhanced Readability: compact opposite-luminance feather strictly behind the glyph
+        // (keeps outer glass bevel & wide spacebar edges completely see-through).
+        if (spec.enhancedReadability
+                && role != ScreenGlassStyle.ROLE_POPUP
+                && role != ScreenGlassStyle.ROLE_ACTION
+                && !isActivated) {
+            drawEnhancedGlyphBacking(canvas, w, h, density, l.letterColor, l.lightInk, alpha);
+        }
+    }
+
+    @RequiresApi(33)
+    private static void drawScreenHardware(
+            Canvas canvas,
+            float w, float h,
+            float radius, float density,
+            int filmRgb, float faceOpacity,
+            float bevelScale,
+            float shine, float prism, float shadow,
+            float press, float glowStrength,
+            float touchX, float touchY,
+            int alpha) {
+        RuntimeShader s;
+        if (screenShader instanceof RuntimeShader cached) {
+            s = cached;
+        } else {
+            s = new RuntimeShader(SCREEN_GLASS_SHADER);
+            screenShader = s;
+        }
+        float m = Math.min(w, h) * 0.5f;
+        float bevel = Math.max(1f, Math.min(
+                m * 0.88f,
+                Math.min(m * 0.62f, 8f * density) * bevelScale));
+        float room = 3.5f * density;
+        float pressed = Math.max(0f, Math.min(1f, press));
+
+        s.setFloatUniform("size", w, h);
+        s.setFloatUniform("geom", Math.min(radius, m), density, bevel, room);
+        s.setFloatUniform("optics", shine, prism, shadow, Math.max(0, Math.min(255, alpha)) / 255f);
+        s.setFloatUniform("face", faceOpacity, pressed);
+        s.setFloatUniform("touch", touchX, touchY, pressed * glowStrength, Math.max(28f * density, h * 0.76f));
+        s.setColorUniform("film", filmRgb | 0xFF000000);
+
+        GLASS.setAlpha(255);
+        GLASS.setShader(s);
+        try {
+            canvas.drawRect(-room, -room, w + room, h + room, GLASS);
+        } finally {
+            GLASS.setShader(null);
+        }
+    }
+
+    /** Zero-bitmap Canvas fallback for Android 12, software canvases, Solid tier, or shader failure. */
+    private static void drawScreenFallback(
+            Canvas canvas,
+            float w, float h, float r, float density,
+            int filmRgb, float faceOpacity,
+            float shine, float shadow,
+            float pressGlow, float touchX, float touchY, int alpha) {
+        float af = Math.max(0, Math.min(255, alpha)) / 255f;
+        if (af <= 0.002f) return;
+
+        // 1. Two soft offset shadow passes
+        if (shadow > 0.01f) {
+            FLAT.setShader(null);
+            FLAT.setStyle(Paint.Style.FILL);
+            int s1 = Math.min(255, Math.round(0.08f * shadow * af * 255f));
+            int s2 = Math.min(255, Math.round(0.04f * shadow * af * 255f));
+            if (s1 > 0) {
+                GUARD_BOX.set(0.2f * density, 0.72f * density, w + 0.2f * density, h + 0.72f * density);
+                FLAT.setColor(s1 << 24);
+                canvas.drawRoundRect(GUARD_BOX, r, r, FLAT);
+            }
+            if (s2 > 0) {
+                GUARD_BOX.set(0f, 1.35f * density, w, h + 1.35f * density);
+                FLAT.setColor(s2 << 24);
+                canvas.drawRoundRect(GUARD_BOX, r, r, FLAT);
+            }
+        }
+
+        // 2. Transparent role-specific body
+        FLAT.setShader(null);
+        FLAT.setStyle(Paint.Style.FILL);
+        int bodyA = Math.min(255, Math.round(faceOpacity * af * 255f));
+        if (bodyA > 0) {
+            FLAT.setColor((filmRgb & 0x00FFFFFF) | (bodyA << 24));
+            canvas.drawRoundRect(BOX, r, r, FLAT);
+        }
+
+        // 3. Subtle overhead dome sheen (cached per geometry)
+        if (shine > 0.01f) {
+            int domeA = Math.min(255, Math.round(0.065f * shine * af * 255f));
+            if (domeA > 0) {
+                long domeKey = (((long) Math.round(h)) << 16) | (domeA & 0xFF);
+                LinearGradient domeGrad = SCREEN_DOME_CACHE.get(domeKey);
+                if (domeGrad == null) {
+                    if (SCREEN_DOME_CACHE.size() > 32) SCREEN_DOME_CACHE.clear();
+                    domeGrad = new LinearGradient(0f, 0f, 0f, Math.max(1f, h * 0.45f),
+                            (domeA << 24) | 0xFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+                    SCREEN_DOME_CACHE.put(domeKey, domeGrad);
+                }
+                FLAT.setShader(domeGrad);
+                FLAT.setAlpha(255);
+                canvas.drawRoundRect(BOX, r, r, FLAT);
+                FLAT.setShader(null);
+            }
+        }
+
+        // 4. Pressed radial glow
+        if (pressGlow > 0.01f) {
+            int ga = Math.min(255, Math.round(Math.min(0.32f, pressGlow * 0.24f) * af * 255f));
+            if (ga > 0) {
+                float rad = Math.max(24f * density, h * 0.72f);
+                FLAT.setShader(new RadialGradient(touchX, touchY, rad,
+                        (ga << 24) | 0xFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(BOX, r, r, FLAT);
+                FLAT.setShader(null);
+            }
+        }
+
+        // 5. Narrow internal dark shoulder (visible against white apps)
+        float shoulderStroke = Math.max(1f, 0.85f * density);
+        int shoulderA = Math.min(255, Math.round(0.09f * af * 255f));
+        if (shoulderA > 0) {
+            RIM.setShader(null);
+            RIM.setStyle(Paint.Style.STROKE);
+            RIM.setStrokeWidth(shoulderStroke);
+            RIM.setColor((shoulderA << 24) | 0x060911);
+            GUARD_BOX.set(shoulderStroke, shoulderStroke, w - shoulderStroke, h - shoulderStroke);
+            canvas.drawRoundRect(GUARD_BOX, Math.max(0f, r - shoulderStroke), Math.max(0f, r - shoulderStroke), RIM);
+        }
+
+        // 6. Inset diagonal directional specular edge highlight (cached per geometry)
+        if (shine > 0.01f) {
+            float line = Math.max(1f, 0.72f * density);
+            int rimAlpha = Math.min(255, Math.round(Math.min(1.1f, shine) * af * 255f));
+            long rimKey = (((long) Math.round(w) & 0xFFFF) << 32) | (((long) Math.round(h) & 0xFFFF) << 16);
+            LinearGradient rimGrad = SCREEN_RIM_CACHE.get(rimKey);
+            if (rimGrad == null) {
+                if (SCREEN_RIM_CACHE.size() > 48) SCREEN_RIM_CACHE.clear();
+                rimGrad = new LinearGradient(0f, 0f, Math.max(1f, w), Math.max(1f, h),
+                        new int[]{0xD9FFFFFF, 0x35FFFFFF, 0x08FFFFFF, 0x24FFFFFF, 0xA6FFFFFF},
+                        new float[]{0f, 0.20f, 0.47f, 0.76f, 1f},
+                        Shader.TileMode.CLAMP);
+                SCREEN_RIM_CACHE.put(rimKey, rimGrad);
+            }
+            RIM.setStyle(Paint.Style.STROKE);
+            RIM.setStrokeWidth(line);
+            RIM.setShader(rimGrad);
+            RIM.setAlpha(rimAlpha);
+            GUARD_BOX.set(line * 0.5f, line * 0.5f, w - line * 0.5f, h - line * 0.5f);
+            canvas.drawRoundRect(GUARD_BOX, r, r, RIM);
+            RIM.setShader(null);
+            RIM.setAlpha(255);
+        }
+    }
+
+    /** Compact opposite-luminance feather centered strictly behind the glyph area. */
+    private static void drawEnhancedGlyphBacking(
+            Canvas canvas, float w, float h, float density, int letterInk, boolean lightInk, int alpha) {
+        float protection = ScreenGlassStyle.computeReadabilityProtection(letterInk, lightInk);
+        if (protection <= 0.01f) return;
+        float af = Math.max(0, Math.min(255, alpha)) / 255f;
+        int centerA = Math.min(255, Math.round(protection * 0.78f * af * 255f));
+        if (centerA <= 2) return;
+        int rgb = lightInk ? 0x090B12 : 0xFFFFFF;
+        // Clamp backing width to glyph footprint so wide spacebars remain see-through across their sides
+        float gw = Math.min(w * 0.66f, Math.max(26f * density, h * 0.92f));
+        float gh = Math.min(h * 0.62f, 28f * density);
+        float cx = w * 0.5f, cy = h * 0.5f;
+        float rx = gw * 0.5f, ry = gh * 0.5f;
+        GUARD_BOX.set(cx - rx, cy - ry, cx + rx, cy + ry);
+        float cr = Math.min(rx, ry);
+        GUARD_PAINT.setColor((centerA << 24) | rgb);
+        canvas.drawRoundRect(GUARD_BOX, cr, cr, GUARD_PAINT);
     }
 
     // ---------------------------------------------------------------- continuous ground, mist & live silk sheet

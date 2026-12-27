@@ -22,29 +22,49 @@ import android.view.WindowManager;
 import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import dev.coloros17.gboard.extension.drawable.CouiPanelContourDrawable;
 import dev.coloros17.gboard.extension.drawable.SafeBlurLayerDrawable;
 import dev.coloros17.gboard.extension.glass.GlassGroundDrawable;
 import dev.coloros17.gboard.extension.glass.GlassTone;
 import dev.coloros17.gboard.extension.glass.LiquidGlass;
+import dev.coloros17.gboard.extension.glass.ScreenFrostDrawable;
+import dev.coloros17.gboard.extension.glass.ScreenGlassStyle;
 import dev.coloros17.gboard.extension.theme.ColorOs17Palette;
 import dev.coloros17.gboard.extension.theme.ColorOs17Prefs;
 
 /**
- * Standalone + Coexistent ColorOS 17 Live Cross-Window Backdrop Blur, Live Silk Optical Sheet,
- * and Dual-Host (Android 14 + Android 15) Seamless Navigation Strip Controller.
+ * Standalone + Coexistent Backdrop Blur & Seamless Dual-Host (Android 14 + Android 15+)
+ * Navigation Strip Controller supporting:
+ * <ul>
+ *   <li><b>Screen Glass</b>: zero-bitmap true live display blur + ultra-translucent tint + localized header scrim + OEM public {@link ScreenFrostWindow} fallback</li>
+ *   <li><b>Live Silk</b>: cross-window blur + continuous translucent Optical Silk sheet</li>
+ *   <li><b>Picture &amp; Optical Silk</b>: refracting backdrop + dual-end AGSL mist</li>
+ *   <li><b>ColorOS 17 UI</b>: standard frosted glass blur + luminous contour rim</li>
+ * </ul>
  */
 public final class ColorOs17BlurController {
     private static final String TAG = "ColorOs17Blur";
-    private static final int MAX_BLUR_FAILURES = 3;
+    private static final int MAX_BLUR_FAILURES_PER_TOKEN = 2;
+    /** Android 14 DecorView keeps navigationBarBackground alive when alpha != 0. */
+    private static final int NAV_BAR_SENTINEL_COLOR = 0x01000000;
+
+    private static final int MODE_NONE = 0;
+    private static final int MODE_STANDARD = 1;
+    private static final int MODE_LIVE_SILK = 2;
+    private static final int MODE_PICTURE = 3;
+    private static final int MODE_SCREEN = 4;
 
     private static final AtomicBoolean HIDDEN_API_ATTEMPTED = new AtomicBoolean();
-    private static final AtomicInteger BLUR_FAILURES = new AtomicInteger();
 
-    // Standard ColorOS 17 & Live Silk keyboard root state
+    private int appliedMode = MODE_NONE;
+    private int blurFailuresForToken = 0;
+    private Object failuresToken;
+
+    // Root panel state (Standard, Live Silk, Screen Glass)
     private View blurRoot;
     private Object blurWindowToken;
     private Drawable originalRootBackground;
@@ -54,15 +74,33 @@ public final class ColorOs17BlurController {
     private Drawable rawBlurDrawable;
     private GradientDrawable panelTintDrawable;
     private GlassGroundDrawable liveRootSheet;
-    private boolean rootUsingLiveSheet;
+    private ScreenFrostDrawable screenRootFrost;
     private int appliedBlurRadius = -1;
     private float appliedTopRadius = -1f;
     private float appliedBottomRadius = -1f;
     private int appliedPanelFill = 0;
+    private boolean primaryBlurWorking;
+
+    // Secondary OEM public-API fallback blur window (used only when createBackgroundBlurDrawable fails)
+    private ScreenFrostWindow frostWindow;
+    private View frostWindowHost;
+    private final Rect frostSlabRect = new Rect();
+    private boolean usingFrostWindow;
+
+    // Live cross-window blur capability listener (API 31+) & optional SurfaceChangedCallback
+    private WindowManager blurListenerWm;
+    private Consumer<Boolean> blurEnabledListener;
+    private View surfaceCallbackHost;
+    private Object surfaceCallbackViewRoot;
+    private Object surfaceCallbackProxy;
+    private boolean lastBlurEnabled;
+    private boolean blurCapabilityDirty;
 
     // Independent window navigation bar state save & restore
     private Window ownedWindow;
     private int savedNavColor, appliedNavColor;
+    private int savedNavDividerColor;
+    private boolean hasSavedNavDivider;
     private boolean savedContrast;
     private boolean hasSavedAppearance;
     private int savedAppearanceBits;
@@ -79,6 +117,7 @@ public final class ColorOs17BlurController {
     private SafeBlurLayerDrawable navOverlayDrawable;
     private Drawable navRawBlurDrawable;
     private ColorDrawable navTintDrawable;
+    private ScreenFrostDrawable navScreenTint;
     private GlassGroundDrawable navLiveSheet;
     private final Rect navBounds = new Rect();
     private int navBlurRadius = -1;
@@ -91,6 +130,7 @@ public final class ColorOs17BlurController {
     private Drawable glassBarInstalled;
     private Drawable glassBarBlurDrawable;
     private GlassGroundDrawable glassBarGround;
+    private ScreenFrostDrawable glassBarScreenTint;
     private int lastBarHeight = -1;
     private int lastBarTop = Integer.MIN_VALUE;
 
@@ -115,15 +155,17 @@ public final class ColorOs17BlurController {
     }
 
     /**
-     * Returns false whenever Gboard, DecorView, or a configuration change replaced any owned
-     * keyboard or navigation background, or changed blur/padding/bar geometry.
+     * Returns false whenever Gboard, DecorView, system blur capability, or a configuration change
+     * replaced any owned keyboard or navigation background, or changed geometry.
      */
     public boolean holds(View root) {
         if (coexistingWithExternalBlur) return true;
-        if (root == null) return false;
+        if (root == null || appliedMode == MODE_NONE) return false;
+        if (blurCapabilityDirty) return false;
+
         Drawable background = root.getBackground();
 
-        // Validate navigation bar ownership (Android 14 DecorView bar)
+        // Validate Android 14 DecorView navigation bar ownership & geometry
         View bar = findBottomBar(root);
         if (glassBarHost != null) {
             if (bar != glassBarHost
@@ -135,20 +177,28 @@ public final class ColorOs17BlurController {
             }
             glassBarHost.getLocationInWindow(barLoc);
             if (barLoc[1] != lastBarTop) return false;
-        } else if ((picture != null || rootUsingLiveSheet) && bar != null && lastBarHeight == 0) {
-            // A visible nav bar appeared after we thought there was none
+        } else if ((appliedMode == MODE_PICTURE || appliedMode == MODE_LIVE_SILK || appliedMode == MODE_SCREEN)
+                && bar != null && lastBarHeight == 0) {
             return false;
         }
 
-        // Validate Android 15+ padding height
+        // Validate Android 15+ padding strip ownership & newly appeared padding
         if (navInputView != null) {
             if (!navInputView.isAttachedToWindow() || navInputView.getPaddingBottom() != lastPadBottom) {
                 return false;
             }
+        } else if (lastPadBottom == 0 && root.getParent() instanceof View parent
+                && parent.getPaddingBottom() > 0 && appliedMode != MODE_NONE) {
+            return false;
         }
 
-        if (picture != null) {
-            return background == picture;
+        if (appliedMode == MODE_PICTURE) {
+            return picture != null && background == picture;
+        }
+        if (appliedMode == MODE_SCREEN) {
+            boolean ownsRoot = background != null
+                    && (background == compositeBackground || background == screenRootFrost);
+            return ownsRoot && blurSupported == isCrossWindowBlurSupported(root.getContext());
         }
         return background != null
                 && (background == compositeBackground || background == panelTintDrawable || background == liveRootSheet)
@@ -198,6 +248,7 @@ public final class ColorOs17BlurController {
         lastFootY = -1f;
         if (!join || root == null) {
             lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
             lastPadBottom = 0;
             return 0;
         }
@@ -220,7 +271,6 @@ public final class ColorOs17BlurController {
         View bar = findBottomBar(root);
         if (bar != null) {
             bar.getLocationInWindow(barLoc);
-            // Only treat bars positioned at or below the keyboard's lower half as bottom strips
             if (barLoc[1] >= rootLoc[1] + root.getHeight() / 2) {
                 deepest = Math.max(deepest, barLoc[1] + bar.getHeight());
                 firstFoot = Math.min(firstFoot, barLoc[1]);
@@ -229,9 +279,11 @@ public final class ColorOs17BlurController {
                 lastBarTop = barLoc[1];
             } else {
                 lastBarHeight = 0;
+                lastBarTop = Integer.MIN_VALUE;
             }
         } else {
             lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
         }
 
         lastFootY = firstFoot == Integer.MAX_VALUE ? -1f : (firstFoot - rootLoc[1]);
@@ -254,22 +306,33 @@ public final class ColorOs17BlurController {
             return;
         }
 
+        Object token = keyboardRoot.getWindowToken();
+        if (token != failuresToken) {
+            failuresToken = token;
+            blurFailuresForToken = 0;
+        }
+        blurCapabilityDirty = false;
+
         if (palette.liquid && cfg.glass != null) {
-            if (!cfg.glass.live()) {
-                applyPicture(inputView, keyboardRoot, isDocked, cfg, palette, density);
+            if (cfg.glass.screen()) {
+                applyScreenGlass(inputView, keyboardRoot, isDocked, cfg, palette, density);
                 return;
             }
-            applyLiveSilk(inputView, keyboardRoot, isDocked, cfg, palette, density);
+            if (cfg.glass.live()) {
+                applyLiveSilk(inputView, keyboardRoot, isDocked, cfg, palette, density);
+                return;
+            }
+            applyPicture(inputView, keyboardRoot, isDocked, cfg, palette, density);
             return;
         }
 
         // Standard ColorOS 17 frosted glass mode
-        clearPicture();
-        restoreGlassBar();
-        if (rootUsingLiveSheet) {
-            restoreRootBackgroundIfOwned();
-            clearNavigationStrip();
+        if (appliedMode != MODE_STANDARD) {
+            transitionOutOfPreviousMode();
+            appliedMode = MODE_STANDARD;
         }
+        closeFrostWindow();
+        unregisterBlurListeners();
 
         Drawable currentBg = keyboardRoot.getBackground();
         boolean externalBlur = isExternalFrostedBackground(currentBg);
@@ -287,7 +350,7 @@ public final class ColorOs17BlurController {
         boolean wantBlur = cfg.blurRadiusPx > 0
                 && cfg.effectiveTier(keyboardRoot.getContext()) != ColorOs17Prefs.TIER_SOLID
                 && blurSupported
-                && BLUR_FAILURES.get() < MAX_BLUR_FAILURES;
+                && blurFailuresForToken < MAX_BLUR_FAILURES_PER_TOKEN;
 
         if (!externalBlur) {
             boolean join = isDocked && cfg.seamlessNavBar;
@@ -305,7 +368,7 @@ public final class ColorOs17BlurController {
                 restoreNavigation();
             }
             applyRootGlassBackground(keyboardRoot, wantBlur ? cfg.blurRadiusPx : 0,
-                    topRadius, bottomRadius, palette.panelFill, false, density, palette.configVersion);
+                    topRadius, bottomRadius, palette.panelFill, MODE_STANDARD, density, palette.configVersion);
         } else {
             restoreRootBackgroundIfOwned();
             clearNavigationStrip();
@@ -313,6 +376,166 @@ public final class ColorOs17BlurController {
         }
 
         updatePanelContourOverlay(keyboardRoot, w, h, topRadius, cfg, palette, density);
+    }
+
+    /**
+     * Screen Glass mode: zero-bitmap true display blur behind the keyboard and joined navigation
+     * bar, ultra-translucent uniform panel frost + localized header scrim, and automatic fallback
+     * to a bounded public {@link ScreenFrostWindow} or dense readable tint if blur is unavailable.
+     */
+    private void applyScreenGlass(
+            View inputView,
+            View keyboardRoot,
+            boolean isDocked,
+            ColorOs17Prefs.Config cfg,
+            ColorOs17Palette palette,
+            float density) {
+        if (appliedMode != MODE_SCREEN) {
+            transitionOutOfPreviousMode();
+            appliedMode = MODE_SCREEN;
+        }
+        coexistingWithExternalBlur = false;
+
+        Window window = resolveWindow(inputView);
+        clearLegacyBlurBehind(window);
+        registerBlurListeners(keyboardRoot);
+
+        LiquidGlass.Look effectiveLook = cfg.effectiveGlass(keyboardRoot.getContext());
+        LiquidGlass.prepareScreen(keyboardRoot, effectiveLook);
+
+        ScreenGlassStyle.Spec spec = effectiveLook.screenSpec() != null
+                ? effectiveLook.screenSpec()
+                : ScreenGlassStyle.Spec.defaults();
+        boolean materialDark = effectiveLook.appearanceDark();
+        boolean solidTier = effectiveLook.tier() == ColorOs17Prefs.TIER_SOLID;
+        int requestedBlur = spec.blurPx;
+
+        blurSupported = isCrossWindowBlurSupported(keyboardRoot.getContext());
+        boolean wantBlur = requestedBlur > 0
+                && !solidTier
+                && blurSupported
+                && blurFailuresForToken < MAX_BLUR_FAILURES_PER_TOKEN;
+
+        boolean join = isDocked && cfg.seamlessNavBar;
+        int[] padAndBar = new int[2];
+        int under = measureBottomStrip(inputView, keyboardRoot, join, padAndBar);
+        int pad = padAndBar[0];
+        View bar = padAndBar[1] != 0 ? findBottomBar(keyboardRoot) : null;
+        int measuredBarHeight = lastBarHeight;
+        int measuredBarTop = lastBarTop;
+        int measuredPadBottom = lastPadBottom;
+
+        float topRadius = cfg.panelCornerDp * density;
+        float bottomRadius = isDocked ? 0f : topRadius;
+
+        // First resolve an optimistic tint, install root blur (measuring actual success), then
+        // fallback to bounded public ScreenFrostWindow if hidden BackgroundBlurDrawable failed.
+        int initialFill = ScreenGlassStyle.resolvePanelColor(
+                materialDark, spec.panelPct, requestedBlur, wantBlur, solidTier);
+
+        usingFrostWindow = false;
+        if (wantBlur) {
+            applyRootGlassBackground(keyboardRoot, requestedBlur, topRadius, bottomRadius,
+                    initialFill, MODE_SCREEN, density, palette.configVersion);
+            if (!primaryBlurWorking) {
+                // Hidden BackgroundBlurDrawable unavailable on this device: try bounded public fallback.
+                keyboardRoot.getLocationInWindow(rootLoc);
+                frostSlabRect.set(
+                        rootLoc[0],
+                        rootLoc[1],
+                        rootLoc[0] + keyboardRoot.getWidth(),
+                        rootLoc[1] + keyboardRoot.getHeight() + under);
+                if (frostWindow == null || frostWindowHost != keyboardRoot) {
+                    closeFrostWindow();
+                    frostWindowHost = keyboardRoot;
+                    frostWindow = new ScreenFrostWindow(keyboardRoot, () -> {
+                        blurCapabilityDirty = true;
+                        keyboardRoot.invalidate();
+                    });
+                }
+                usingFrostWindow = frostWindow.request(frostSlabRect, requestedBlur, topRadius, isDocked);
+            } else {
+                closeFrostWindow();
+            }
+        } else {
+            closeFrostWindow();
+            applyRootGlassBackground(keyboardRoot, 0, topRadius, bottomRadius,
+                    initialFill, MODE_SCREEN, density, palette.configVersion);
+        }
+
+        boolean blurActuallyWorking = wantBlur && (primaryBlurWorking || usingFrostWindow);
+        int panelFill = ScreenGlassStyle.resolvePanelColor(
+                materialDark, spec.panelPct, requestedBlur, blurActuallyWorking, solidTier);
+        if (screenRootFrost != null) {
+            screenRootFrost.setBaseColor(panelFill);
+        }
+
+        // Exact non-overlapping dual-host seamless bottom navigation bar (zero double-compositing!)
+        int navBlurPx = (wantBlur && primaryBlurWorking && !usingFrostWindow) ? requestedBlur : 0;
+        if (join && bar != null) {
+            // Keep Android 14 DecorView navigationBarBackground alive with 1/255 alpha sentinel FIRST,
+            // and clear divider color so Android never wraps/casts over our custom background.
+            if (window != null) {
+                joinNavigation(window, NAV_BAR_SENTINEL_COLOR, !materialDark);
+            }
+            if (bar.isAttachedToWindow() && bar.getVisibility() == View.VISIBLE) {
+                installScreenNavBar(bar, navBlurPx, panelFill);
+                lastBarHeight = measuredBarHeight;
+                lastBarTop = measuredBarTop;
+            } else {
+                restoreGlassBar();
+            }
+            // Only fill any non-overlapping gap between rootBottom and barTop
+            if (pad > 0 && inputView != null) {
+                int padStart = inputLoc[1] + inputView.getHeight() - pad;
+                int padEnd = inputLoc[1] + inputView.getHeight();
+                NavStripGeometry.Interval gap = NavStripGeometry.computePaddingStrip(
+                        rootLoc[1] + keyboardRoot.getHeight(), padStart, padEnd, true, measuredBarTop, true);
+                if (gap != null) {
+                    updateScreenPaddingStrip(inputView, gap.start - inputLoc[1], gap.end - inputLoc[1],
+                            navBlurPx, panelFill);
+                    lastPadBottom = measuredPadBottom;
+                } else {
+                    clearNavigationStrip();
+                    lastPadBottom = measuredPadBottom;
+                }
+            } else {
+                clearNavigationStrip();
+                lastPadBottom = measuredPadBottom;
+            }
+        } else if (join && pad > 0 && inputView != null) {
+            restoreGlassBar();
+            lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
+            int padStart = inputLoc[1] + inputView.getHeight() - pad;
+            int padEnd = inputLoc[1] + inputView.getHeight();
+            NavStripGeometry.Interval strip = NavStripGeometry.computePaddingStrip(
+                    rootLoc[1] + keyboardRoot.getHeight(), padStart, padEnd, false, 0, true);
+            if (strip != null) {
+                updateScreenPaddingStrip(inputView, strip.start - inputLoc[1], strip.end - inputLoc[1],
+                        navBlurPx, panelFill);
+                lastPadBottom = measuredPadBottom;
+                if (window != null) joinNavigation(window, Color.TRANSPARENT, !materialDark);
+            } else {
+                clearNavigationStrip();
+                lastPadBottom = measuredPadBottom;
+                if (window != null) joinNavigation(window, Color.TRANSPARENT, !materialDark);
+            }
+        } else {
+            restoreGlassBar();
+            clearNavigationStrip();
+            lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
+            lastPadBottom = measuredPadBottom;
+            if (join && window != null) {
+                joinNavigation(window, panelFill, !materialDark);
+            } else {
+                restoreNavigation();
+            }
+        }
+
+        updatePanelContourOverlay(keyboardRoot, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
+                topRadius, cfg, palette, density);
     }
 
     /**
@@ -326,24 +549,32 @@ public final class ColorOs17BlurController {
             ColorOs17Prefs.Config cfg,
             ColorOs17Palette palette,
             float density) {
-        clearPicture();
+        if (appliedMode != MODE_LIVE_SILK) {
+            transitionOutOfPreviousMode();
+            appliedMode = MODE_LIVE_SILK;
+        }
+        closeFrostWindow();
         coexistingWithExternalBlur = false;
 
         Window window = resolveWindow(inputView);
         clearLegacyBlurBehind(window);
+        registerBlurListeners(keyboardRoot);
 
         int effectiveBlurRadius = cfg.glass.liveBlurPx();
         blurSupported = isCrossWindowBlurSupported(keyboardRoot.getContext());
         boolean wantBlur = effectiveBlurRadius > 0
                 && cfg.effectiveTier(keyboardRoot.getContext()) != ColorOs17Prefs.TIER_SOLID
                 && blurSupported
-                && BLUR_FAILURES.get() < MAX_BLUR_FAILURES;
+                && blurFailuresForToken < MAX_BLUR_FAILURES_PER_TOKEN;
 
         boolean join = isDocked && cfg.seamlessNavBar;
         int[] padAndBar = new int[2];
         int under = measureBottomStrip(inputView, keyboardRoot, join, padAndBar);
         int pad = padAndBar[0];
         View bar = padAndBar[1] != 0 ? findBottomBar(keyboardRoot) : null;
+        int measuredBarHeight = lastBarHeight;
+        int measuredBarTop = lastBarTop;
+        int measuredPadBottom = lastPadBottom;
 
         LiquidGlass.prepare(
                 keyboardRoot.getContext(),
@@ -364,33 +595,38 @@ public final class ColorOs17BlurController {
                 topRadius,
                 bottomRadius,
                 fallback,
-                true,
+                MODE_LIVE_SILK,
                 density,
                 palette.configVersion);
 
-        // Dual-host seamless bottom navigation strip without double-compositing overlap
         if (join && bar != null) {
-            // Keep DecorView's color bar alive FIRST (setNavigationBarColor resets bar background),
-            // then install our blurred + Live Silk sheet drawable directly on the bar.
             if (window != null) {
                 joinNavigation(window, fallback, !palette.dark);
             }
             installLiveNavBar(bar, wantBlur ? effectiveBlurRadius : 0, fallback, density, palette.configVersion);
+            lastBarHeight = measuredBarHeight;
+            lastBarTop = measuredBarTop;
             if (pad > 0 && inputView != null) {
-                int barTopInInput = barLoc[1] - inputLoc[1];
-                int padTop = inputView.getHeight() - pad;
-                int nonOverlapBottom = Math.min(inputView.getHeight(), barTopInInput);
-                if (nonOverlapBottom > padTop) {
-                    updateLivePaddingStrip(inputView, padTop, nonOverlapBottom,
-                            wantBlur ? effectiveBlurRadius : 0, fallback, density, palette.configVersion);
+                int padStart = inputLoc[1] + inputView.getHeight() - pad;
+                int padEnd = inputLoc[1] + inputView.getHeight();
+                NavStripGeometry.Interval gap = NavStripGeometry.computePaddingStrip(
+                        rootLoc[1] + keyboardRoot.getHeight(), padStart, padEnd, true, measuredBarTop, true);
+                if (gap != null) {
+                    updateLivePaddingStrip(inputView, gap.start - inputLoc[1], gap.end - inputLoc[1],
+                            wantBlur ? effectiveBlurRadius : 0, fallback, density, palette.configVersion, true);
+                    lastPadBottom = measuredPadBottom;
                 } else {
                     clearNavigationStrip();
+                    lastPadBottom = measuredPadBottom;
                 }
             } else {
                 clearNavigationStrip();
+                lastPadBottom = measuredPadBottom;
             }
         } else if (join && pad > 0 && inputView != null) {
             restoreGlassBar();
+            lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
             navStripJoined = updateNavigationStrip(
                     inputView,
                     wantBlur ? effectiveBlurRadius : 0,
@@ -398,12 +634,16 @@ public final class ColorOs17BlurController {
                     true,
                     density,
                     palette.configVersion);
+            lastPadBottom = measuredPadBottom;
             if (window != null) {
                 joinNavigation(window, Color.TRANSPARENT, !palette.dark);
             }
         } else {
             restoreGlassBar();
             clearNavigationStrip();
+            lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
+            lastPadBottom = measuredPadBottom;
             if (join && window != null) {
                 joinNavigation(window, fallback, !palette.dark);
             } else {
@@ -416,7 +656,7 @@ public final class ColorOs17BlurController {
     }
 
     /**
-     * Opaque Picture & Optical Silk mode: refracting backdrop continues seamlessly through
+     * Opaque Picture &amp; Optical Silk mode: refracting backdrop continues seamlessly through
      * Android 14's navigationBarBackground AND/OR Android 15's InputView bottom padding with AGSL mist.
      */
     private void applyPicture(
@@ -426,14 +666,17 @@ public final class ColorOs17BlurController {
             ColorOs17Prefs.Config cfg,
             ColorOs17Palette palette,
             float density) {
-        if (picture == null || pictureRoot != root) {
-            clearAll();
+        if (appliedMode != MODE_PICTURE || picture == null || pictureRoot != root) {
+            transitionOutOfPreviousMode();
+            appliedMode = MODE_PICTURE;
             pictureRoot = root;
             pictureOriginal = root.getBackground();
             originalRootOutlineProvider = root.getOutlineProvider();
             originalRootClipToOutline = root.getClipToOutline();
             picture = new GlassGroundDrawable(root, density, false);
         }
+        closeFrostWindow();
+        unregisterBlurListeners();
         coexistingWithExternalBlur = false;
 
         boolean join = isDocked && cfg.seamlessNavBar;
@@ -441,6 +684,9 @@ public final class ColorOs17BlurController {
         int under = measureBottomStrip(inputView, root, join, padAndBar);
         int pad = padAndBar[0];
         View bar = padAndBar[1] != 0 ? findBottomBar(root) : null;
+        int measuredBarHeight = lastBarHeight;
+        int measuredBarTop = lastBarTop;
+        int measuredPadBottom = lastPadBottom;
 
         LiquidGlass.prepare(
                 root.getContext(),
@@ -457,31 +703,43 @@ public final class ColorOs17BlurController {
         }
         picture.update(calmTo, fallback, palette.configVersion);
 
-        // Android 14 window navigationBarBackground host
         Window window = resolveWindow(inputView);
         if (join && bar != null) {
-            // Keep DecorView's color bar alive (never transparent when it's the host!)
             if (window != null) joinNavigation(window, fallback | 0xFF000000, !palette.dark);
             installPictureNavBar(bar, fallback, density, palette.configVersion);
+            lastBarHeight = measuredBarHeight;
+            lastBarTop = measuredBarTop;
             if (pad > 0 && inputView != null) {
-                int padTop = inputView.getHeight() - pad;
-                int nonOverlapBottom = Math.min(inputView.getHeight(), barLoc[1] - inputLoc[1]);
-                if (nonOverlapBottom > padTop) {
-                    updatePicturePaddingStrip(inputView, padTop, nonOverlapBottom, fallback, density, palette.configVersion);
+                int padStart = inputLoc[1] + inputView.getHeight() - pad;
+                int padEnd = inputLoc[1] + inputView.getHeight();
+                NavStripGeometry.Interval gap = NavStripGeometry.computePaddingStrip(
+                        rootLoc[1] + root.getHeight(), padStart, padEnd, true, measuredBarTop, true);
+                if (gap != null) {
+                    updatePicturePaddingStrip(inputView, gap.start - inputLoc[1], gap.end - inputLoc[1],
+                            fallback, density, palette.configVersion);
+                    lastPadBottom = measuredPadBottom;
                 } else {
                     clearNavigationStrip();
+                    lastPadBottom = measuredPadBottom;
                 }
             } else {
                 clearNavigationStrip();
+                lastPadBottom = measuredPadBottom;
             }
         } else if (join && pad > 0 && inputView != null) {
             restoreGlassBar();
+            lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
             updatePicturePaddingStrip(inputView, inputView.getHeight() - pad, inputView.getHeight(),
                     fallback, density, palette.configVersion);
+            lastPadBottom = measuredPadBottom;
             if (window != null) joinNavigation(window, Color.TRANSPARENT, !palette.dark);
         } else {
             restoreGlassBar();
             clearNavigationStrip();
+            lastBarHeight = 0;
+            lastBarTop = Integer.MIN_VALUE;
+            lastPadBottom = measuredPadBottom;
             if (join && window != null) joinNavigation(window, fallback | 0xFF000000, !palette.dark);
             else restoreNavigation();
         }
@@ -489,6 +747,16 @@ public final class ColorOs17BlurController {
         float top = cfg.panelCornerDp * density, bottom = isDocked ? 0f : top;
         applyRoundedClipOutline(root, top, bottom);
         updatePanelContourOverlay(root, root.getWidth(), root.getHeight(), top, cfg, palette, density);
+    }
+
+    private void transitionOutOfPreviousMode() {
+        closeFrostWindow();
+        restoreGlassBar();
+        clearNavigationStrip();
+        restoreNavigation();
+        clearPicture();
+        restoreRootBackgroundIfOwned();
+        appliedMode = MODE_NONE;
     }
 
     private void updatePicturePaddingStrip(
@@ -535,7 +803,7 @@ public final class ColorOs17BlurController {
                     glassBarBlurDrawable = blur;
                     SafeBlurLayerDrawable layer = new SafeBlurLayerDrawable(blur, glassBarGround);
                     layer.setBlurFailureListener(err -> {
-                        BLUR_FAILURES.incrementAndGet();
+                        blurFailuresForToken++;
                         bar.post(this::restoreGlassBar);
                     });
                     glassBarInstalled = layer;
@@ -551,6 +819,47 @@ public final class ColorOs17BlurController {
             configureBlurDrawable(glassBarBlurDrawable, blurRadiusPx, 0f, 0f, 0f, 0f);
         }
         glassBarGround.update(0f, fallback, version);
+    }
+
+    /**
+     * Installs uniform Screen Glass tint + live blur on Android 14's DecorView navigationBarBackground.
+     * Uses {@link ScreenFrostDrawable} (not bare {@link ColorDrawable}) so DecorView cannot silently recolor it.
+     */
+    private void installScreenNavBar(View bar, int blurRadiusPx, int panelFill) {
+        boolean recreate = (bar != glassBarHost)
+                || (glassBarScreenTint == null)
+                || (blurRadiusPx > 0 && glassBarBlurDrawable == null)
+                || (blurRadiusPx <= 0 && glassBarBlurDrawable != null)
+                || (bar.getBackground() != glassBarInstalled);
+        if (recreate) {
+            restoreGlassBar();
+            glassBarHost = bar;
+            glassBarOriginal = bar.getBackground();
+            glassBarScreenTint = new ScreenFrostDrawable(panelFill);
+            if (blurRadiusPx > 0) {
+                Drawable blur = createBackgroundBlurDrawable(bar, blurRadiusPx, 0f, 0f, 0f, 0f);
+                if (blur != null) {
+                    glassBarBlurDrawable = blur;
+                    SafeBlurLayerDrawable layer = new SafeBlurLayerDrawable(blur, glassBarScreenTint);
+                    layer.setBlurFailureListener(err -> {
+                        blurFailuresForToken++;
+                        bar.post(this::restoreGlassBar);
+                    });
+                    glassBarInstalled = layer;
+                } else {
+                    glassBarInstalled = glassBarScreenTint;
+                }
+            } else {
+                glassBarInstalled = glassBarScreenTint;
+            }
+            bar.setBackground(glassBarInstalled);
+            if (glassBarBlurDrawable != null) scheduleFirstBlurCommit(bar);
+        } else {
+            if (glassBarBlurDrawable != null && blurRadiusPx > 0) {
+                configureBlurDrawable(glassBarBlurDrawable, blurRadiusPx, 0f, 0f, 0f, 0f);
+            }
+            glassBarScreenTint.setBaseColor(panelFill);
+        }
     }
 
     private void restoreGlassBar() {
@@ -574,28 +883,48 @@ public final class ColorOs17BlurController {
         glassBarInstalled = null;
         glassBarBlurDrawable = null;
         glassBarGround = null;
-        lastBarHeight = -1;
-        lastBarTop = Integer.MIN_VALUE;
+        glassBarScreenTint = null;
     }
 
     /** How far down icons and suggestions lie on the picture itself, without a key under them. */
     public void setCalm(float to, boolean lightInk, int version) {
+        setCalm(to, lightInk, version, false, null, 3f);
+    }
+
+    /**
+     * Updates localized header mist / scrim for both Picture/Optical Silk and Screen Glass modes
+     * (including Rambler active header boost and Emoji/GIF/Clipboard/Toolbox dense pages).
+     */
+    public void setCalm(
+            float to,
+            boolean dark,
+            int version,
+            boolean ramblerActive,
+            ColorOs17Prefs.Config cfg,
+            float density) {
         calmTo = to;
+        if (appliedMode == MODE_SCREEN && screenRootFrost != null) {
+            ScreenGlassStyle.Spec spec = (cfg != null && cfg.glass != null && cfg.glass.screenSpec() != null)
+                    ? cfg.glass.screenSpec()
+                    : ScreenGlassStyle.Spec.defaults();
+            boolean densePage = to >= GlassGroundDrawable.WHOLE * 0.5f;
+            float scrimAlpha = ScreenGlassStyle.resolveScrimOpacity(dark, spec, densePage, ramblerActive);
+            int scrimRgb = dark ? ScreenGlassStyle.PANEL_RGB_DARK : ScreenGlassStyle.PANEL_RGB_LIGHT;
+            screenRootFrost.updateScrim(to, scrimRgb, scrimAlpha, spec.fadeDp * Math.max(1f, density));
+            return;
+        }
         if (picture != null && pictureRoot != null) {
             LiquidGlass.setFootY(pictureRoot, lastFootY);
-            int fb = GlassTone.readable(LiquidGlass.average(), lightInk);
+            int fb = GlassTone.readable(LiquidGlass.average(), dark);
             picture.update(to, fb, version);
             if (pictureStrip != null) pictureStrip.update(0f, fb, version);
-            if (glassBarGround != null && !rootUsingLiveSheet) glassBarGround.update(0f, fb, version);
+            if (glassBarGround != null && appliedMode == MODE_PICTURE) glassBarGround.update(0f, fb, version);
         }
     }
 
     private void clearPicture() {
         if (picture == null) return;
         View root = pictureRoot;
-        restoreGlassBar();
-        clearNavigationStrip();
-        restoreNavigation();
         if (root != null) {
             if (root.getBackground() == picture) root.setBackground(pictureOriginal);
             if (root.getOutlineProvider() instanceof PanelClipOutlineProvider) {
@@ -627,12 +956,15 @@ public final class ColorOs17BlurController {
             float topRadius,
             float bottomRadius,
             int panelFill,
-            boolean liveSheet,
+            int targetMode,
             float density,
             int version) {
         Object token = root.getWindowToken();
+        boolean modeLayerMismatch = (targetMode == MODE_LIVE_SILK && liveRootSheet == null)
+                || (targetMode == MODE_SCREEN && screenRootFrost == null)
+                || (targetMode == MODE_STANDARD && panelTintDrawable == null);
         boolean rootChanged = (blurRoot != root)
-                || (rootUsingLiveSheet != liveSheet)
+                || modeLayerMismatch
                 || (token != null && blurWindowToken != null && token != blurWindowToken)
                 || (compositeBackground != null && root.getBackground() != compositeBackground);
 
@@ -640,7 +972,6 @@ public final class ColorOs17BlurController {
             restoreRootBackgroundIfOwned();
             blurRoot = root;
             blurWindowToken = token;
-            rootUsingLiveSheet = liveSheet;
             originalRootBackground = root.getBackground();
             originalRootOutlineProvider = root.getOutlineProvider();
             originalRootClipToOutline = root.getClipToOutline();
@@ -648,13 +979,21 @@ public final class ColorOs17BlurController {
         }
 
         Drawable topLayer;
-        if (liveSheet) {
+        if (targetMode == MODE_LIVE_SILK) {
             if (liveRootSheet == null) {
                 liveRootSheet = new GlassGroundDrawable(root, density, true);
             }
             liveRootSheet.setCornerRadii(topRadius, bottomRadius);
             liveRootSheet.update(0f, panelFill, version);
             topLayer = liveRootSheet;
+        } else if (targetMode == MODE_SCREEN) {
+            if (screenRootFrost == null) {
+                screenRootFrost = new ScreenFrostDrawable(panelFill);
+            } else {
+                screenRootFrost.setBaseColor(panelFill);
+            }
+            screenRootFrost.setCornerRadii(topRadius, bottomRadius);
+            topLayer = screenRootFrost;
         } else {
             if (panelTintDrawable == null) {
                 panelTintDrawable = new GradientDrawable();
@@ -675,33 +1014,55 @@ public final class ColorOs17BlurController {
             topLayer = panelTintDrawable;
         }
 
+        primaryBlurWorking = false;
         if (blurRadiusPx > 0) {
             if (rawBlurDrawable == null) {
                 rawBlurDrawable = createBackgroundBlurDrawable(root, blurRadiusPx,
                         topRadius, topRadius, bottomRadius, bottomRadius);
             }
             if (rawBlurDrawable != null) {
-                if (compositeBackground == null) {
+                if (compositeBackground == null || compositeBackground.getTintLayer() != topLayer) {
                     compositeBackground = new SafeBlurLayerDrawable(rawBlurDrawable, topLayer);
                     compositeBackground.setBlurFailureListener(err -> {
-                        BLUR_FAILURES.incrementAndGet();
+                        blurFailuresForToken++;
+                        primaryBlurWorking = false;
+                        blurCapabilityDirty = true;
                         Log.w(TAG, "BackgroundBlurDrawable draw failed; falling back", err);
                         root.post(this::restoreRootBackgroundIfOwned);
                     });
                 }
+                boolean configured = true;
                 if (appliedBlurRadius != blurRadiusPx
                         || Math.abs(appliedTopRadius - topRadius) >= 0.25f
                         || Math.abs(appliedBottomRadius - bottomRadius) >= 0.25f) {
-                    configureBlurDrawable(rawBlurDrawable, blurRadiusPx,
+                    configured = configureBlurDrawable(rawBlurDrawable, blurRadiusPx,
                             topRadius, topRadius, bottomRadius, bottomRadius);
-                    compositeBackground.setCornerRadii(topRadius, topRadius, bottomRadius, bottomRadius);
-                    appliedBlurRadius = blurRadiusPx;
+                    if (configured) {
+                        compositeBackground.setCornerRadii(topRadius, topRadius, bottomRadius, bottomRadius);
+                        appliedBlurRadius = blurRadiusPx;
+                        appliedTopRadius = topRadius;
+                        appliedBottomRadius = bottomRadius;
+                    }
+                }
+                if (configured) {
+                    primaryBlurWorking = true;
+                    if (root.getBackground() != compositeBackground) {
+                        root.setBackground(compositeBackground);
+                        scheduleFirstBlurCommit(root);
+                    }
+                } else {
+                    try {
+                        rawBlurDrawable.setVisible(false, false);
+                    } catch (Throwable ignored) {
+                    }
+                    rawBlurDrawable = null;
+                    compositeBackground = null;
+                    appliedBlurRadius = -1;
+                    if (root.getBackground() != topLayer) {
+                        root.setBackground(topLayer);
+                    }
                     appliedTopRadius = topRadius;
                     appliedBottomRadius = bottomRadius;
-                }
-                if (root.getBackground() != compositeBackground) {
-                    root.setBackground(compositeBackground);
-                    scheduleFirstBlurCommit(root);
                 }
             } else {
                 if (root.getBackground() != topLayer) {
@@ -794,9 +1155,64 @@ public final class ColorOs17BlurController {
         return updateLivePaddingStrip(inputView, h - padBottom, h, blurRadiusPx, panelFill, density, version, liveSheet);
     }
 
-    private void updateLivePaddingStrip(
-            View inputView, int top, int bottom, int blurRadiusPx, int panelFill, float density, int version) {
-        updateLivePaddingStrip(inputView, top, bottom, blurRadiusPx, panelFill, density, version, true);
+    private void updateScreenPaddingStrip(View inputView, int top, int bottom, int blurRadiusPx, int panelFill) {
+        try {
+            int w = inputView.getWidth();
+            if (w <= 0 || bottom <= top) {
+                clearNavigationStrip();
+                return;
+            }
+            Object token = inputView.getWindowToken();
+            boolean wantBlur = blurRadiusPx > 0;
+            boolean recreate = (navInputView != inputView)
+                    || (token != null && navWindowToken != null && token != navWindowToken)
+                    || (navScreenTint == null)
+                    || (wantBlur && navRawBlurDrawable == null)
+                    || (!wantBlur && navRawBlurDrawable != null);
+
+            Rect next = new Rect(0, top, w, bottom);
+            if (recreate) {
+                clearNavigationStrip();
+                Drawable blur = wantBlur ? createBackgroundBlurDrawable(inputView, blurRadiusPx, 0f, 0f, 0f, 0f) : null;
+                navInputView = inputView;
+                navWindowToken = token;
+                navOriginalWillNotDraw = inputView.willNotDraw();
+                navRawBlurDrawable = blur;
+                navScreenTint = new ScreenFrostDrawable(panelFill);
+                if (blur != null) {
+                    navOverlayDrawable = new SafeBlurLayerDrawable(blur, navScreenTint);
+                    navOverlayDrawable.setBlurFailureListener(err -> {
+                        blurFailuresForToken++;
+                        inputView.post(this::clearNavigationStrip);
+                    });
+                    navBounds.set(next);
+                    navOverlayDrawable.setBounds(navBounds);
+                    navBlurRadius = blurRadiusPx;
+                    inputView.getOverlay().add(navOverlayDrawable);
+                    scheduleFirstBlurCommit(inputView);
+                } else {
+                    navBounds.set(next);
+                    navScreenTint.setBounds(navBounds);
+                    inputView.getOverlay().add(navScreenTint);
+                }
+            }
+            if (!inputView.willNotDraw()) {
+                inputView.setWillNotDraw(true);
+            }
+            navScreenTint.setBaseColor(panelFill);
+            if (!navBounds.equals(next)) {
+                navBounds.set(next);
+                if (navOverlayDrawable != null) navOverlayDrawable.setBounds(navBounds);
+                else navScreenTint.setBounds(navBounds);
+            }
+            if (navRawBlurDrawable != null && navBlurRadius != blurRadiusPx && blurRadiusPx > 0) {
+                if (configureBlurDrawable(navRawBlurDrawable, blurRadiusPx, 0f, 0f, 0f, 0f)) {
+                    navBlurRadius = blurRadiusPx;
+                }
+            }
+        } catch (Throwable ignored) {
+            clearNavigationStrip();
+        }
     }
 
     private boolean updateLivePaddingStrip(
@@ -821,7 +1237,7 @@ public final class ColorOs17BlurController {
             if (recreate) {
                 clearNavigationStrip();
                 Drawable blur = wantBlur ? createBackgroundBlurDrawable(inputView, blurRadiusPx, 0f, 0f, 0f, 0f) : null;
-                if (!liveSheet && blur == null) return false;
+                if (!liveSheet && wantBlur && blur == null) return false;
                 navInputView = inputView;
                 navWindowToken = token;
                 navOriginalWillNotDraw = inputView.willNotDraw();
@@ -837,7 +1253,7 @@ public final class ColorOs17BlurController {
                 if (blur != null) {
                     navOverlayDrawable = new SafeBlurLayerDrawable(blur, topLayer);
                     navOverlayDrawable.setBlurFailureListener(err -> {
-                        BLUR_FAILURES.incrementAndGet();
+                        blurFailuresForToken++;
                         inputView.post(this::clearNavigationStrip);
                     });
                     navBounds.set(next);
@@ -864,10 +1280,12 @@ public final class ColorOs17BlurController {
                 navBounds.set(next);
                 if (navOverlayDrawable != null) navOverlayDrawable.setBounds(navBounds);
                 else if (navLiveSheet != null) navLiveSheet.setBounds(navBounds);
+                else if (navTintDrawable != null) navTintDrawable.setBounds(navBounds);
             }
             if (navRawBlurDrawable != null && navBlurRadius != blurRadiusPx && blurRadiusPx > 0) {
-                configureBlurDrawable(navRawBlurDrawable, blurRadiusPx, 0f, 0f, 0f, 0f);
-                navBlurRadius = blurRadiusPx;
+                if (configureBlurDrawable(navRawBlurDrawable, blurRadiusPx, 0f, 0f, 0f, 0f)) {
+                    navBlurRadius = blurRadiusPx;
+                }
             }
             return true;
         } catch (Throwable ignored) {
@@ -883,7 +1301,8 @@ public final class ColorOs17BlurController {
             int h = inputView.getHeight();
             if (padBottom <= 0 || w <= 0 || h <= padBottom) return;
             Rect next = new Rect(0, h - padBottom, w, h);
-            if (navInputView != inputView || navTintDrawable == null || navOverlayDrawable != null || navLiveSheet != null) {
+            if (navInputView != inputView || navTintDrawable == null || navOverlayDrawable != null
+                    || navLiveSheet != null || navScreenTint != null) {
                 clearNavigationStrip();
                 navInputView = inputView;
                 navOriginalWillNotDraw = inputView.willNotDraw();
@@ -911,6 +1330,12 @@ public final class ColorOs17BlurController {
             restoreNavigation();
             ownedWindow = window;
             savedNavColor = window.getNavigationBarColor();
+            if (Build.VERSION.SDK_INT >= 28) {
+                savedNavDividerColor = window.getNavigationBarDividerColor();
+                hasSavedNavDivider = true;
+            } else {
+                hasSavedNavDivider = false;
+            }
             if (Build.VERSION.SDK_INT >= 29) savedContrast = window.isNavigationBarContrastEnforced();
             if (Build.VERSION.SDK_INT >= 30 && window.getInsetsController() != null) {
                 savedAppearanceBits = window.getInsetsController().getSystemBarsAppearance()
@@ -921,6 +1346,9 @@ public final class ColorOs17BlurController {
             }
         }
         appliedNavColor = color;
+        if (Build.VERSION.SDK_INT >= 28 && window.getNavigationBarDividerColor() != Color.TRANSPARENT) {
+            window.setNavigationBarDividerColor(Color.TRANSPARENT);
+        }
         if (window.getNavigationBarColor() != color) window.setNavigationBarColor(color);
         if (Build.VERSION.SDK_INT >= 29 && window.isNavigationBarContrastEnforced()) {
             window.setNavigationBarContrastEnforced(false);
@@ -940,6 +1368,9 @@ public final class ColorOs17BlurController {
             if (ownedWindow.getNavigationBarColor() == appliedNavColor) {
                 ownedWindow.setNavigationBarColor(savedNavColor);
             }
+            if (hasSavedNavDivider && Build.VERSION.SDK_INT >= 28) {
+                ownedWindow.setNavigationBarDividerColor(savedNavDividerColor);
+            }
             if (Build.VERSION.SDK_INT >= 29) {
                 ownedWindow.setNavigationBarContrastEnforced(savedContrast);
             }
@@ -950,7 +1381,136 @@ public final class ColorOs17BlurController {
         } catch (Throwable ignored) {
         }
         ownedWindow = null;
+        hasSavedNavDivider = false;
         hasSavedAppearance = false;
+    }
+
+    /**
+     * Registers API 31+ {@link WindowManager#addCrossWindowBlurEnabledListener} + best-effort
+     * {@code ViewRootImpl$SurfaceChangedCallback} so Battery Saver / dev-option blur toggles and
+     * surface recreations immediately rebuild blur without restarting Gboard.
+     */
+    private void registerBlurListeners(View host) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || host == null) return;
+        if (blurEnabledListener == null) {
+            try {
+                WindowManager wm = host.getContext().getSystemService(WindowManager.class);
+                if (wm != null) {
+                    lastBlurEnabled = wm.isCrossWindowBlurEnabled();
+                    final View weakAnchor = host;
+                    Consumer<Boolean> listener = enabled -> {
+                        boolean next = Boolean.TRUE.equals(enabled);
+                        if (next == lastBlurEnabled) return;
+                        lastBlurEnabled = next;
+                        blurFailuresForToken = 0;
+                        blurCapabilityDirty = true;
+                        resetRawBlurDrawables();
+                        closeFrostWindow();
+                        if (weakAnchor.isAttachedToWindow()) {
+                            weakAnchor.invalidate();
+                            View rv = weakAnchor.getRootView();
+                            if (rv != null) rv.invalidate();
+                        }
+                    };
+                    wm.addCrossWindowBlurEnabledListener(host.getContext().getMainExecutor(), listener);
+                    blurListenerWm = wm;
+                    blurEnabledListener = listener;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (surfaceCallbackProxy == null || surfaceCallbackHost != host) {
+            unregisterSurfaceCallback();
+            try {
+                ensureHiddenApiReady();
+                Object vri = View.class.getDeclaredMethod("getViewRootImpl").invoke(host);
+                if (vri != null) {
+                    Class<?> iface = Class.forName("android.view.ViewRootImpl$SurfaceChangedCallback");
+                    Method add = vri.getClass().getDeclaredMethod("addSurfaceChangedCallback", iface);
+                    add.setAccessible(true);
+                    Object proxy = Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface},
+                            (p, m, args) -> {
+                                String name = m.getName();
+                                if ("surfaceCreated".equals(name) || "surfaceReplaced".equals(name) || "surfaceDestroyed".equals(name)) {
+                                    host.post(() -> {
+                                        blurFailuresForToken = 0;
+                                        blurCapabilityDirty = true;
+                                        resetRawBlurDrawables();
+                                        if (host.isAttachedToWindow()) host.invalidate();
+                                    });
+                                }
+                                return null;
+                            });
+                    add.invoke(vri, proxy);
+                    surfaceCallbackHost = host;
+                    surfaceCallbackViewRoot = vri;
+                    surfaceCallbackProxy = proxy;
+                }
+            } catch (Throwable ignored) {
+                // Public lifecycle + cross-window listener remain authoritative if hidden callback unavailable.
+            }
+        }
+    }
+
+    private void unregisterBlurListeners() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurListenerWm != null && blurEnabledListener != null) {
+            try {
+                blurListenerWm.removeCrossWindowBlurEnabledListener(blurEnabledListener);
+            } catch (Throwable ignored) {
+            }
+        }
+        blurListenerWm = null;
+        blurEnabledListener = null;
+        unregisterSurfaceCallback();
+    }
+
+    private void unregisterSurfaceCallback() {
+        if (surfaceCallbackViewRoot != null && surfaceCallbackProxy != null) {
+            try {
+                Class<?> iface = Class.forName("android.view.ViewRootImpl$SurfaceChangedCallback");
+                Method rem = surfaceCallbackViewRoot.getClass().getDeclaredMethod("removeSurfaceChangedCallback", iface);
+                rem.setAccessible(true);
+                rem.invoke(surfaceCallbackViewRoot, surfaceCallbackProxy);
+            } catch (Throwable ignored) {
+            }
+        }
+        surfaceCallbackHost = null;
+        surfaceCallbackViewRoot = null;
+        surfaceCallbackProxy = null;
+    }
+
+    private void resetRawBlurDrawables() {
+        if (rawBlurDrawable != null) {
+            try {
+                rawBlurDrawable.setVisible(false, false);
+            } catch (Throwable ignored) {
+            }
+            rawBlurDrawable = null;
+            compositeBackground = null;
+            appliedBlurRadius = -1;
+            primaryBlurWorking = false;
+        }
+        if (navRawBlurDrawable != null) {
+            clearNavigationStrip();
+        }
+        if (glassBarBlurDrawable != null) {
+            restoreGlassBar();
+        }
+    }
+
+    private void closeFrostWindow() {
+        usingFrostWindow = false;
+        if (frostWindow != null) {
+            frostWindow.close();
+            frostWindow = null;
+        }
+        frostWindowHost = null;
+    }
+
+    /** Suspends transient Screen Glass blur resources (bounded fallback window & listeners) while IME is hidden. */
+    public void suspendForHide() {
+        closeFrostWindow();
+        unregisterBlurListeners();
     }
 
     private void scheduleFirstBlurCommit(View view) {
@@ -970,6 +1530,8 @@ public final class ColorOs17BlurController {
     }
 
     public void clearAll() {
+        closeFrostWindow();
+        unregisterBlurListeners();
         restoreGlassBar();
         restoreNavigation();
         clearPanelContourOverlay();
@@ -977,6 +1539,11 @@ public final class ColorOs17BlurController {
         clearNavigationStrip();
         restoreRootBackgroundIfOwned();
         coexistingWithExternalBlur = false;
+        appliedMode = MODE_NONE;
+        lastBarHeight = -1;
+        lastBarTop = Integer.MIN_VALUE;
+        lastPadBottom = -1;
+        blurCapabilityDirty = false;
     }
 
     private void clearPanelContourOverlay() {
@@ -997,6 +1564,7 @@ public final class ColorOs17BlurController {
                 if (pictureStrip != null) navInputView.getOverlay().remove(pictureStrip);
                 if (navOverlayDrawable != null) navInputView.getOverlay().remove(navOverlayDrawable);
                 if (navLiveSheet != null) navInputView.getOverlay().remove(navLiveSheet);
+                if (navScreenTint != null) navInputView.getOverlay().remove(navScreenTint);
                 if (navTintDrawable != null) navInputView.getOverlay().remove(navTintDrawable);
                 navInputView.setWillNotDraw(navOriginalWillNotDraw);
                 navInputView.invalidate();
@@ -1015,18 +1583,19 @@ public final class ColorOs17BlurController {
         navOverlayDrawable = null;
         navRawBlurDrawable = null;
         navTintDrawable = null;
+        navScreenTint = null;
         navLiveSheet = null;
         navBlurRadius = -1;
         navBounds.setEmpty();
         navStripJoined = false;
-        lastPadBottom = -1;
     }
 
     private void restoreRootBackgroundIfOwned() {
         if (blurRoot != null) {
             try {
                 Drawable current = blurRoot.getBackground();
-                if (current == compositeBackground || current == panelTintDrawable || current == liveRootSheet) {
+                if (current == compositeBackground || current == panelTintDrawable
+                        || current == liveRootSheet || current == screenRootFrost) {
                     blurRoot.setBackground(originalRootBackground);
                 }
                 if (blurRoot.getOutlineProvider() instanceof PanelClipOutlineProvider) {
@@ -1052,7 +1621,8 @@ public final class ColorOs17BlurController {
         rawBlurDrawable = null;
         panelTintDrawable = null;
         liveRootSheet = null;
-        rootUsingLiveSheet = false;
+        screenRootFrost = null;
+        primaryBlurWorking = false;
         appliedBlurRadius = -1;
         appliedTopRadius = -1f;
         appliedBottomRadius = -1f;
@@ -1072,7 +1642,13 @@ public final class ColorOs17BlurController {
             create.setAccessible(true);
             Object obj = create.invoke(viewRoot);
             if (!(obj instanceof Drawable drawable)) return null;
-            configureBlurDrawable(drawable, radiusPx, tl, tr, bl, br);
+            if (!configureBlurDrawable(drawable, radiusPx, tl, tr, bl, br)) {
+                try {
+                    drawable.setVisible(false, false);
+                } catch (Throwable ignored) {
+                }
+                return null;
+            }
             drawable.setVisible(true, false);
             return drawable;
         } catch (Throwable err) {
@@ -1081,9 +1657,9 @@ public final class ColorOs17BlurController {
         }
     }
 
-    private static void configureBlurDrawable(
+    private static boolean configureBlurDrawable(
             Drawable drawable, int radiusPx, float tl, float tr, float bl, float br) {
-        if (drawable == null) return;
+        if (drawable == null) return false;
         try {
             Method setRadius = drawable.getClass().getDeclaredMethod("setBlurRadius", int.class);
             setRadius.setAccessible(true);
@@ -1098,7 +1674,10 @@ public final class ColorOs17BlurController {
                 setCorner.setAccessible(true);
                 setCorner.invoke(drawable, tl);
             }
-        } catch (Throwable ignored) {
+            return true;
+        } catch (Throwable err) {
+            Log.w(TAG, "configureBlurDrawable failed: " + err.getClass().getSimpleName());
+            return false;
         }
     }
 
