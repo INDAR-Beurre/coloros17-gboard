@@ -561,19 +561,30 @@ public final class ColorOs17SettingsActivity extends Activity {
         SharedPreferences sp = ColorOs17Prefs.prefs(this);
         String activePicture = GlassPictures.resolve(this, sp);
         boolean isLive = GlassPictures.isLive(activePicture);
+        boolean isField = GlassPictures.isField(activePicture);
+        boolean isThemeAware = GlassPictures.isThemeAware(activePicture);
         int kind = sp == null ? ColorOs17Prefs.GLASS_KIND_CLEAR
                 : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_KIND, ColorOs17Prefs.GLASS_KIND_CLEAR),
                 ColorOs17Prefs.GLASS_KIND_CLEAR, ColorOs17Prefs.GLASS_KIND_FROSTED);
         int dimPct = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_DIM
                 : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_DIM, ColorOs17Prefs.DEFAULT_GLASS_DIM), 0, 80);
+        int liveTheme = sp == null ? ColorOs17Prefs.THEME_AUTO
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, ColorOs17Prefs.THEME_AUTO),
+                ColorOs17Prefs.THEME_AUTO, ColorOs17Prefs.THEME_LIGHT);
+        boolean systemDark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean appearanceDark = liveTheme == ColorOs17Prefs.THEME_AUTO ? systemDark
+                : (liveTheme == ColorOs17Prefs.THEME_DARK);
 
-        // 1. Backdrop & Wallpaper Carousel (Panta-style mini glass keyboard cards)
-        addSectionHeader("Backdrop & wallpaper");
+        // 1. Backdrop & Wallpaper Carousel (Optical Silk presets first, then Panta artworks + custom photos)
+        addSectionHeader("Backdrop & silk field");
         LinearLayout picCard = addGroupCard();
         addGlassPictureCarousel(picCard, activePicture);
         addCaptionRow(picCard, isLive
-                ? "Live Glass floats translucent specular keys over Android's real blurred app backdrop (iOS 26 style)."
-                : "Refracts the selected high-resolution wallpaper through every key's curved edge. Each picture remembers its own settings.");
+                ? "Live Silk blends real cross-window app blur with sculpted silk light folds that every key bends via Snell's law."
+                : (isField
+                        ? "Minimal optical silk light folds engineered to make every glass edge visibly bend light without busy photos. Each preset saves its own tuning."
+                        : "Refracts the selected high-resolution wallpaper through every key's curved edge. Each picture remembers its own settings."));
         if (GlassPictures.isOwn(activePicture)) {
             addDivider(picCard);
             addActionRow(picCard,
@@ -582,29 +593,33 @@ public final class ColorOs17SettingsActivity extends Activity {
                     () -> confirmDeletePhoto(activePicture));
         }
 
-        // 2. Live Backdrop OR Picture Framing
+        // 2. Live Backdrop / Theme Appearance OR Picture Framing
         if (isLive) {
-            addSectionHeader("Live Glass backdrop (iOS 26)");
+            addSectionHeader("Live Silk backdrop (iOS 26)");
             LinearLayout liveCard = addGroupCard();
-            int liveTheme = sp == null ? ColorOs17Prefs.THEME_AUTO
-                    : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, ColorOs17Prefs.THEME_AUTO),
-                    ColorOs17Prefs.THEME_AUTO, ColorOs17Prefs.THEME_LIGHT);
             int liveBlur = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_LIVE_BLUR
                     : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_LIVE_BLUR, ColorOs17Prefs.DEFAULT_GLASS_LIVE_BLUR), 0, 96);
             int liveTint = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_LIVE_TINT
                     : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_LIVE_TINT, ColorOs17Prefs.DEFAULT_GLASS_LIVE_TINT), 0, 80);
 
-            addSegmentRow(liveCard, "Live Glass appearance",
+            addSegmentRow(liveCard, "Live Silk appearance",
                     new String[]{"Auto", "Dark", "Light"},
                     liveTheme, idx -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, idx, true));
             addDivider(liveCard);
             addSliderRow(liveCard, "Live backdrop blur", 0, 96, liveBlur, "px",
                     val -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_BLUR, val, false));
             addDivider(liveCard);
-            addSliderRow(liveCard, "Panel glass tint", 0, 80, liveTint, "%",
+            addSliderRow(liveCard, "Optical silk intensity", 0, 80, liveTint, "%",
                     val -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_TINT, val, false));
         } else {
-            addSectionHeader("Picture framing");
+            if (isThemeAware) {
+                addSectionHeader("Silk appearance");
+                LinearLayout appearCard = addGroupCard();
+                addSegmentRow(appearCard, "Monet Silk appearance",
+                        new String[]{"Auto", "Dark", "Light"},
+                        liveTheme, idx -> saveInt(ColorOs17Prefs.KEY_GLASS_LIVE_THEME, idx, true));
+            }
+            addSectionHeader(isField ? "Silk framing" : "Picture framing");
             LinearLayout frameCard = addGroupCard();
             int zoom = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_ZOOM
                     : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_ZOOM, ColorOs17Prefs.DEFAULT_GLASS_ZOOM), 100, 300);
@@ -613,7 +628,7 @@ public final class ColorOs17SettingsActivity extends Activity {
             int posY = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_POS
                     : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_Y, ColorOs17Prefs.DEFAULT_GLASS_POS), 0, 100);
 
-            addSliderRow(frameCard, "Picture zoom", 100, 300, zoom, "%",
+            addSliderRow(frameCard, isField ? "Silk zoom" : "Picture zoom", 100, 300, zoom, "%",
                     val -> saveInt(ColorOs17Prefs.KEY_GLASS_ZOOM, val, false));
             addDivider(frameCard);
             addSliderRow(frameCard, "Horizontal position", 0, 100, posX, "%",
@@ -626,7 +641,7 @@ public final class ColorOs17SettingsActivity extends Activity {
                     val -> saveInt(ColorOs17Prefs.KEY_GLASS_DIM, val, false));
         }
 
-        // 3. Glass Style & Optics (Panta-Morphe Clear / Hybrid / Frosted + every optical slider)
+        // 3. Glass Style & Optics (Clear / Hybrid / Frosted + every Snell optical slider for ALL modes)
         addSectionHeader("Glass style & optics");
         LinearLayout opticsCard = addGroupCard();
 
@@ -649,36 +664,33 @@ public final class ColorOs17SettingsActivity extends Activity {
                 : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_VIBRANCY, ColorOs17Prefs.DEFAULT_GLASS_VIBRANCY_BY_KIND[kind]), 50, 180);
         int magnify = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_MAGNIFY_BY_KIND[kind]
                 : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_MAGNIFY, ColorOs17Prefs.DEFAULT_GLASS_MAGNIFY_BY_KIND[kind]), 0, 15);
-        int shine = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_SHINE
-                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_SHINE, ColorOs17Prefs.DEFAULT_GLASS_SHINE), 0, 200);
+        int shine = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_SHINE_BY_KIND[kind]
+                : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_SHINE, ColorOs17Prefs.DEFAULT_GLASS_SHINE_BY_KIND[kind]), 0, 200);
         int glow = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_GLOW
                 : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_GLOW, ColorOs17Prefs.DEFAULT_GLASS_GLOW), 0, 200);
         int pull = sp == null ? ColorOs17Prefs.DEFAULT_GLASS_PULL
                 : clamp(sp.getInt(ColorOs17Prefs.KEY_GLASS_PULL, ColorOs17Prefs.DEFAULT_GLASS_PULL), 0, 200);
 
-        if (!isLive) {
-            addDivider(opticsCard);
-            addSliderRow(opticsCard, "Refraction bend", 0, 200, bend, "%",
-                    val -> saveInt(ColorOs17Prefs.KEY_GLASS_BEND, val, false));
-            addDivider(opticsCard);
-            addSliderRow(opticsCard, "Rim bevel width", 30, 200, rim, "%",
-                    val -> saveInt(ColorOs17Prefs.KEY_GLASS_RIM, val, false));
-            addDivider(opticsCard);
-            addSliderRow(opticsCard, "Glass blur", 0, 100, blur, "%",
-                    val -> saveInt(ColorOs17Prefs.KEY_GLASS_BLUR, val, false));
-            addDivider(opticsCard);
-            addSliderRow(opticsCard, "Chromatic fringe", 0, 100, fringe, "%",
-                    val -> saveInt(ColorOs17Prefs.KEY_GLASS_FRINGE, val, false));
-            addDivider(opticsCard);
-            addSliderRow(opticsCard, "Glass vibrancy", 50, 180, vibrancy, "%",
-                    val -> saveInt(ColorOs17Prefs.KEY_GLASS_VIBRANCY, val, false));
-            addDivider(opticsCard);
-            addSliderRow(opticsCard, "Dome magnification", 0, 15, magnify, "%",
-                    val -> saveInt(ColorOs17Prefs.KEY_GLASS_MAGNIFY, val, false));
-        }
-
         addDivider(opticsCard);
-        addSliderRow(opticsCard, isLive ? "Key glass opacity" : "Minimum glass milk", 0, 80, frost, "%",
+        addSliderRow(opticsCard, "Refraction bend", 0, 200, bend, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_BEND, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Rim bevel width", 30, 200, rim, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_RIM, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Glass blur", 0, 100, blur, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_BLUR, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Chromatic fringe", 0, 100, fringe, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_FRINGE, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Glass vibrancy", 50, 180, vibrancy, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_VIBRANCY, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, "Dome magnification", 0, 15, magnify, "%",
+                val -> saveInt(ColorOs17Prefs.KEY_GLASS_MAGNIFY, val, false));
+        addDivider(opticsCard);
+        addSliderRow(opticsCard, isLive ? "Key glass veil" : "Minimum glass milk", 0, 80, frost, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_GLASS_FROST, val, false));
         addDivider(opticsCard);
         addSliderRow(opticsCard, "Edge specular shine", 0, 200, shine, "%",
@@ -716,7 +728,7 @@ public final class ColorOs17SettingsActivity extends Activity {
         addSectionHeader("Accent & Rambler bar");
         LinearLayout accentCard = addGroupCard();
         int storedGlassAccent = sp == null ? 0 : sp.getInt(ColorOs17Prefs.KEY_GLASS_ACCENT_COLOR, 0);
-        int[] proposed = GlassPictures.proposeAccents(this, activePicture, dimPct / 100f);
+        int[] proposed = GlassPictures.proposeAccents(this, activePicture, dimPct / 100f, appearanceDark);
         addGlassAccentPicker(accentCard, storedGlassAccent, proposed, isLive);
         addDivider(accentCard);
         addRamblerBarControls(accentCard, cfg);

@@ -1046,6 +1046,15 @@ public final class ColorOs17KeyboardRuntime {
         }
         state.originalTextSizes.clear();
 
+        for (Map.Entry<TextView, ShadowSpec> e : state.originalShadows.entrySet()) {
+            try {
+                ShadowSpec s = e.getValue();
+                e.getKey().setShadowLayer(s.radius, s.dx, s.dy, s.color);
+            } catch (Throwable ignored) {
+            }
+        }
+        state.originalShadows.clear();
+
         restoreCustomIcons(state);
         }
         if (!cfg.oppoFontEnabled) {
@@ -2409,6 +2418,21 @@ public final class ColorOs17KeyboardRuntime {
                     state.tintCanary = new WeakReference<>(tv);
                 }
             }
+            if (cfg.glass != null && !isSubLabel) {
+                if (!state.originalShadows.containsKey(tv)) {
+                    state.originalShadows.put(tv, new ShadowSpec(
+                            tv.getShadowRadius(), tv.getShadowDx(), tv.getShadowDy(), tv.getShadowColor()));
+                }
+                boolean whiteInk = cfg.glass.lightInk();
+                tv.setShadowLayer(
+                        Math.max(0.8f, density * (whiteInk ? 0.78f : 0.55f)),
+                        0f,
+                        density * (whiteInk ? 0.42f : 0.18f),
+                        whiteInk ? 0x77000000 : 0x66FFFFFF);
+            } else if (!isSubLabel && state.originalShadows.containsKey(tv)) {
+                ShadowSpec orig = state.originalShadows.remove(tv);
+                if (orig != null) tv.setShadowLayer(orig.radius, orig.dx, orig.dy, orig.color);
+            }
         } else if (view instanceof ImageView img) {
             if (isBackgroundOrBorderImageView(img, view == keyBgView, tag, isSpaceBar)) {
                 return;
@@ -3151,6 +3175,15 @@ public final class ColorOs17KeyboardRuntime {
         }
         state.originalTextSizes.clear();
 
+        for (Map.Entry<TextView, ShadowSpec> e : state.originalShadows.entrySet()) {
+            try {
+                ShadowSpec s = e.getValue();
+                e.getKey().setShadowLayer(s.radius, s.dx, s.dy, s.color);
+            } catch (Throwable ignored) {
+            }
+        }
+        state.originalShadows.clear();
+
         restoreCustomIcons(state);
         restoreTypefaces(state);
         restoreTintedViews(state);
@@ -3207,6 +3240,18 @@ public final class ColorOs17KeyboardRuntime {
         if (LOGGED_FAILURES.add(where + failure.getClass().getName())) Log.w("ColorOs17", where, failure);
     }
 
+    private static final class ShadowSpec {
+        final float radius, dx, dy;
+        final int color;
+
+        ShadowSpec(float radius, float dx, float dy, int color) {
+            this.radius = radius;
+            this.dx = dx;
+            this.dy = dy;
+            this.color = color;
+        }
+    }
+
     private static final class TaggedTarget {
         final WeakReference<View> view;
         final String tag;
@@ -3242,6 +3287,7 @@ public final class ColorOs17KeyboardRuntime {
         final Map<View, int[]> grownHeights = new WeakHashMap<>();
         boolean commaHasHint;
         final Map<TextView, Float> originalTextSizes = new IdentityHashMap<>();
+        final Map<TextView, ShadowSpec> originalShadows = new IdentityHashMap<>();
         final Map<TextView, Boolean> subLabelViews = new IdentityHashMap<>();
 
         View observedInputView;

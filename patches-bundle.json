@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-27T09:40:00Z",
-  "description": "Adds a dedicated settings screen for each keyboard theme (Default Gboard UI, ColorOS 17 UI, and Liquid Glass) and completely rebuilds Liquid Glass with iOS 26-style live backdrop glass, Panta-Morphe's sharp optical lens refraction and 5 bundled artworks (Citrus, Waves, Night, Petals, Dusk), unlimited custom photos with per-picture saved tuning, Clear/Hybrid/Frosted presets, per-key WCAG contrast milk, top & bottom AGSL mist, 10 letter inks, extracted accents, and full slider customization.",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.7.0/patches-1.7.0.mpp",
+  "created_at": "2026-12-27T10:45:00Z",
+  "description": "Rebuilds Liquid Glass with a unified cubic-superellipse Snell's-law AGSL optical shader (n=1.5), localized label-only contrast so curved glass rims stay crystal clear, razor-thin directional Fresnel hairlines, subtle text shadows, dual-host seamless navigation bar continuation on Android 14 & 15, and 7 minimal glass-accentuating Optical Silk backgrounds (Live Silk, Obsidian Silk, Studio Silver, Monet Silk, Amber Light, Midnight Aurora, Champagne) alongside Panta artworks and custom photos.",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.8.0/patches-1.8.0.mpp",
   "signature_download_url": "",
-  "version": "1.7.0"
+  "version": "1.8.0"
 }

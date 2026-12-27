@@ -22,126 +22,140 @@ import android.widget.ImageView;
 import androidx.annotation.RequiresApi;
 
 import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.Map;
 
 import dev.coloros17.gboard.extension.theme.ColorOs17Prefs;
 
 /**
- * Optical Liquid Glass renderer for every Gboard key, pill, chip, popup, and panel surface.
+ * Unified physical-optics Liquid Glass renderer for every Gboard key, pill, chip, popup, and panel surface.
  *
- * <p>Supports two authentic Liquid Glass modes:
+ * <p>Uses one common Android 13+ AGSL {@link RuntimeShader} for both Live Silk and Picture/Silk backdrops:
  * <ul>
- *   <li><b>Picture Refraction Mode</b> (Panta-Morphe / Glisse / bilalgursen optical lens):
- *       bends a sharp or subtly blurred high-resolution artwork or user photo along each key's
- *       curved bezel with RGB chromatic dispersion, per-key WCAG adaptive contrast milk, directional
- *       specular glass rims, touch glow, and smooth top/bottom AGSL mist gradients.</li>
- *   <li><b>Live Backdrop Mode (iOS 26 style)</b>: sits over Android's real live cross-window
- *       backdrop blur ({@code BackgroundBlurDrawable}) and renders floating crystal-clear specular
- *       glass keys with dual-sided Fresnel edge highlights, subtle dome sheen, touch bloom, and
- *       soft elevation shadows — letting the live blurred app behind the keyboard shine through.</li>
+ *   <li><b>Cubic superellipse cross-section</b> {@code z = (1 - t³)^(1/3)} with exact <b>Snell's-law
+ *       refraction</b> ({@code n = 1.5}) so curved bezels dramatically fold background light while the
+ *       central label area stays sharp and legible</li>
+ *   <li><b>Localized adaptive contrast</b>: keeps the curved glass rim crystal clear ({@code veil}) while
+ *       protecting letter readability directly under the glyph ({@code guard})</li>
+ *   <li><b>Razor-sharp directional Fresnel hairline</b>: peaks sharply on the upper-left lit edge and
+ *       opposite exit corner, vanishing along neutral sides — eliminating thick uniform white borders</li>
+ *   <li><b>Exit caustic gathering &amp; inner optical shoulder</b> plus subtle offset elevation/contact shadow</li>
+ *   <li><b>Live Silk premultiplied-alpha correction</b>: draws over Android's real {@code BackgroundBlurDrawable}
+ *       + continuous translucent Optical Silk sheet without ghosting or alpha-clipping</li>
  * </ul>
  *
- * <p>Adapted from Panta-Morphe's Glass.java (GPL-3.0, github.com/nanbeimerco/Panta-Morphe),
- * building on glisse, bilalgursen/liquid-glass, unzoid/liquid-glass, and Glass-HQ/liquid-glass (MIT).
- * See NOTICE.
+ * <p>Adapted from Panta-Morphe (GPL-3.0), LiquidGboard (GPL-3.0), Kyant0/AndroidLiquidGlass (Apache-2.0),
+ * glisse, bilalgursen/liquid-glass, unzoid/liquid-glass, and Glass-HQ/liquid-glass (MIT). See NOTICE.
  */
 public final class LiquidGlass {
     private static final String TAG = "ColorOs17Glass";
-    /** Higher-res picture ceiling so refracted bevels stay razor-sharp. */
-    private static final int MAX_WIDTH = 1080;
-    /** Grid step (px) for per-key adaptive readability checks. */
-    private static final int TINY = 16;
+    /** High-res texture ceiling for sharp photos and artworks. */
+    private static final int MAX_PHOTO_WIDTH = 1080;
+    /** Optimal cached resolution for smooth procedural Silk fields (zero per-frame trig cost). */
+    private static final int MAX_FIELD_WIDTH = 640;
+    /** Fine 8 px readability sampling grid (matching Panta-Morphe) for 59x78 px Latin keys. */
+    private static final int TINY = 8;
     /** Tile size (dp) for the ground mist readability veil. */
     private static final int TINT_GRID_DP = 14;
 
     /**
-     * Exact Panta-Morphe / Glisse optical lens refraction shader (no destructive global brightness clamp!).
-     * Uses per-key adaptive {@code milk.a} computed from the real picture behind each key, or the user's
-     * manual glass tone, plus real chromatic dispersion, dome magnification, specular rim, and touch glow.
+     * Unified cubic-superellipse Snell's-law optical key shader (Skia-verified AGSL).
+     * Works identically for Picture/Silk backdrops ({@code live = 0}) and Live Silk over
+     * {@code BackgroundBlurDrawable} ({@code live = 1}).
      */
-    private static final String PICTURE_SHADER = ""
+    private static final String OPTICAL_SHADER = ""
             + "uniform shader pic;\n"
-            + "uniform float2 org;\n"
-            + "uniform float4 box;\n"
-            + "uniform float radius, px, bezel, bend, fringe, shine, glowBase, touchTint, vibrancy, magnify, room, alpha;\n"
-            + "uniform float4 milk, touch;\n"
+            + "uniform float2 org, size;\n"
+            + "uniform float radius, px, bezel, bend, fringe, shine;\n"
+            + "uniform float vibrancy, magnify, room, alpha, live, dark;\n"
+            + "uniform float4 touch;\n"
+            + "layout(color) uniform half4 film;\n"
+            + "uniform float veil, guard, sheet, autoInk;\n"
+            + "float sq(float x) { return x * x; }\n"
+            + "float peak(float3 c) { return max(c.r, max(c.g, c.b)); }\n"
+            + "float sd(float2 q, float2 h, float r) {\n"
+            + "  float2 w = abs(q) - h + r;\n"
+            + "  return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - r;\n"
+            + "}\n"
             + "half4 main(float2 p) {\n"
-            + "  float2 h = (box.zw - box.xy) * .5, q = p - (box.xy + box.zw) * .5;\n"
-            + "  float2 s = float2(q.x < 0. ? -1. : 1., q.y < 0. ? -1. : 1.);\n"
-            + "  float2 w = abs(q) - h + radius;\n"
-            + "  float d = min(max(w.x, w.y), 0.) + length(max(w, 0.)) - radius;\n"
-            + "  if (d > room) return half4(0.);\n"
-            // Smooth outward normal: flat along edges, turning continuously around corners
-            + "  float2 v = max(abs(q) - h + min(max(radius, bezel), min(h.x, h.y)), 0.);\n"
-            + "  float2 n = v * s / max(length(v), .001);\n"
-            + "  float t = clamp(1. + d / bezel, 0., 1.);\n"
-            + "  float2 at = p + org - q * magnify;\n"
-            + "  float2 go = n * bend * (1. - sqrt(1. - t * t * .985));\n"
-            + "  half3 c;\n"
-            + "  SAMPLE\n"
-            + "  half l = dot(c, half3(.299, .587, .114));\n"
-            + "  c = clamp(mix(half3(l), c, vibrancy), 0., 1.);\n"
-            + "  c = mix(c, milk.rgb, milk.a);\n"
-            // Directional specular rim from upper-left + softer exit highlight on opposite rim
-            + "  float lit = dot(n, float2(-.51, -.86));\n"
-            + "  float line = smoothstep(-2.0 * px, -.45 * px, d);\n"
-            + "  float rim = lit > 0. ? .20 + .64 * lit * lit : .11 + .36 * lit * lit;\n"
-            + "  c += shine * line * rim + shine * .11 * t * t * t * lit;\n"
-            // Interactive finger light bloom (brightens both interior and curved rim)
-            + "  float2 f = p - touch.xy;\n"
-            + "  float near = touch.z * exp(-dot(f, f) / (touch.w * touch.w));\n"
-            + "  c += near * (glowBase + (.92 - glowBase) * t * t * t) * mix(half3(1.), c + .25, touchTint);\n"
-            + "  float in_ = clamp(.5 - d, 0., 1.);\n"
-            + "  float shade = .22 * exp(-max(d, 0.) / (2.3 * px)) * clamp(.55 - .45 * lit, 0., 1.);\n"
-            + "  return half4(half3(clamp(c, 0., 1.)) * in_, in_ + (1. - in_) * shade * smoothstep(room, .52 * room, d)) * alpha;\n"
-            + "}\n";
-
-    private static final String SPLIT = "c.g = pic.eval(at - go).g;\n"
-            + "  c.r = pic.eval(at - go * (1. + fringe)).r;\n"
-            + "  c.b = pic.eval(at - go * (1. - fringe)).b;";
-    private static final String PLAIN = "c = pic.eval(at - go * (1. + fringe * 0.)).rgb;";
-
-    /**
-     * iOS 26 Live Translucent Liquid Glass shader for keys floating over Android's real live
-     * cross-window backdrop blur ({@code BackgroundBlurDrawable}).
-     * Keeps the key interior airy and transparent so the live blurred app shines through, while
-     * painting crisp Apple-style dual-edge Fresnel specular rims, a curved top caustic sheen,
-     * interactive touch bloom, and a clean elevation shadow.
-     */
-    private static final String LIVE_SHADER = ""
-            + "uniform float4 box;\n"
-            + "uniform float radius, px, bezel, shine, darkMode, room, alpha;\n"
-            + "uniform float4 fill, touch;\n"
-            + "half4 main(float2 p) {\n"
-            + "  float2 h = (box.zw - box.xy) * .5, q = p - (box.xy + box.zw) * .5;\n"
-            + "  float2 s = float2(q.x < 0. ? -1. : 1., q.y < 0. ? -1. : 1.);\n"
-            + "  float2 w = abs(q) - h + radius;\n"
-            + "  float d = min(max(w.x, w.y), 0.) + length(max(w, 0.)) - radius;\n"
-            + "  if (d > room) return half4(0.);\n"
-            + "  float2 v = max(abs(q) - h + min(max(radius, bezel), min(h.x, h.y)), 0.);\n"
-            + "  float2 n = v * s / max(length(v), .001);\n"
-            + "  float t = clamp(1. + d / bezel, 0., 1.);\n"
-            + "  float lit = dot(n, float2(-.48, -.88));\n"
-            // Curved optical dome sheen: gentle overhead light falloff across the key face
-            + "  float yNorm = clamp(0.5 - q.y / max(2. * h.y, 1.), 0., 1.);\n"
-            + "  float caustic = pow(t, 2.6) * (0.14 * max(lit, 0.) + 0.05 * max(-lit, 0.)) * shine;\n"
-            + "  float edgeLine = smoothstep(-2.1 * px, -.38 * px, d);\n"
-            + "  float specTop = lit > 0. ? (.26 + .74 * lit * lit) : (.10 + .34 * lit * lit);\n"
-            + "  float rimBoost = edgeLine * specTop * shine * (darkMode > .5 ? .58 : .95);\n"
-            // Subtle bottom internal refraction line (iOS 26 liquid-glass thickness cue)
-            + "  float innerRim = smoothstep(-3.4 * px, -1.6 * px, d) * smoothstep(-.2 * px, -1.4 * px, d) * (darkMode > .5 ? .10 : .16) * shine;\n"
-            // Touch bloom
-            + "  float2 f = p - touch.xy;\n"
-            + "  float near = touch.z * exp(-dot(f, f) / (touch.w * touch.w));\n"
-            + "  float bloom = near * (.28 + .42 * t * t * t);\n"
-            // Premultiplied translucent glass output
-            + "  float baseA = clamp(fill.a + (yNorm - 0.5) * (darkMode > .5 ? .05 : .08), 0.02, 0.96);\n"
-            + "  half3 baseRgb = half3(fill.rgb) * baseA;\n"
-            + "  half3 specRgb = half3(1.0, 1.0, 1.0) * (rimBoost + caustic + innerRim + bloom);\n"
-            + "  float outA = clamp(baseA + rimBoost * .85 + caustic * .55 + innerRim * .5 + bloom * .45, 0., 1.);\n"
-            + "  half3 outRgb = clamp(baseRgb + specRgb, 0., 1.);\n"
-            + "  float in_ = clamp(.5 - d, 0., 1.);\n"
-            + "  float shadeA = (darkMode > .5 ? .24 : .12) * exp(-max(d, 0.) / (2.4 * px)) * clamp(.55 - .45 * lit, 0., 1.) * smoothstep(room, .50 * room, d);\n"
-            + "  return half4(outRgb * in_, in_ * outA + (1. - in_) * shadeA) * alpha;\n"
+            + "  float2 h = size * 0.5, q = p - h;\n"
+            + "  float m = min(h.x, h.y), r = min(radius, m);\n"
+            + "  float d = sd(q, h, r);\n"
+            + "  if (d >= room) return half4(0.0);\n"
+            + "  float aa = clamp(0.5 - d, 0.0, 1.0);\n"
+            // Offset elevation and crisp contact shadow
+            + "  float ds = sd(q - float2(0.22, 0.82) * px, h, r);\n"
+            + "  float sh = (0.10 + 0.07 * dark) * exp(-max(ds, 0.0) / (1.08 * px))\n"
+            + "           + 0.058 * exp(-max(d, 0.0) / (0.45 * px));\n"
+            + "  sh *= 1.0 - smoothstep(0.58 * room, room, d);\n"
+            + "  if (aa <= 0.0) return half4(0.0, 0.0, 0.0, half(sh * alpha));\n"
+            // Continuous outward normal through the rounded corners
+            + "  float b = max(1.0, bezel);\n"
+            + "  float2 v = max(abs(q) - h + min(m, max(b, 1.23 * r)), 0.0);\n"
+            + "  float2 n = sign(q) * v / max(length(v), 0.0001);\n"
+            // Cubic superellipse z = (1 - t^3)^(1/3) and Snell's law, n = 1.5
+            + "  float t = clamp(1.0 + d / b, 0.0, 0.995);\n"
+            + "  float t3 = t * t * t;\n"
+            + "  float z = pow(1.0 - t3, 0.33333333);\n"
+            + "  float z2 = z * z;\n"
+            + "  float inv = inversesqrt(t * t * t * t + z2 * z2);\n"
+            + "  float si = t * t * inv, ci = z2 * inv;\n"
+            + "  float st = si / 1.5, ct = sqrt(1.0 - st * st);\n"
+            + "  float slope = (si * ct - ci * st) / max(ci * ct + si * st, 0.001);\n"
+            + "  float shift = min(1.65 * m, slope * (1.88 + 0.48 * z) * b * bend);\n"
+            + "  float2 uv = org + p - q * magnify * min(1.0, 2.0 * m / max(h.x, h.y)) - n * shift;\n"
+            // Confined spectral dispersion along the curved glass bezel
+            + "  float3 c = float3(pic.eval(uv).rgb);\n"
+            + "  if (fringe > 0.0 && shift > 0.25) {\n"
+            + "    float2 e = n * min(0.75 * px, 0.095 * shift * fringe);\n"
+            + "    c.r = pic.eval(uv + e).r;\n"
+            + "    c.b = pic.eval(uv - e).b;\n"
+            + "  }\n"
+            + "  float grey = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
+            + "  c = clamp(mix(float3(grey), c, vibrancy), 0.0, 1.0);\n"
+            // Localized adaptive contrast under the label; bezel stays crystal clear
+            + "  float2 a = abs(q) / max(h, float2(1.0));\n"
+            + "  float readability = 1.0 - smoothstep(0.58, 0.94, max(a.x, a.y));\n"
+            + "  c = mix(c, float3(film.rgb), mix(veil, guard, readability));\n"
+            // Razor-thin directional Fresnel hairline (vanishes on neutral sides)
+            + "  float l = dot(n, float2(-0.56, -0.82849));\n"
+            + "  float lobes = sq(sq(sq(abs(l)))) * (l > 0.0 ? 1.0 : 0.63);\n"
+            + "  float f = 1.0 - ci;\n"
+            + "  float fres = 0.04 + 0.96 * f * sq(sq(f));\n"
+            + "  float hair = 1.0 - smoothstep(0.0, max(1.3, 0.78 * px), -d);\n"
+            + "  float glint = hair * (0.62 + 0.36 * fres) * lobes;\n"
+            // Caustic light gathering on exit side + darker inner optical shoulder
+            + "  float gathering = exp(-sq((t - 0.74) / 0.123)) * sq(max(-l, 0.0));\n"
+            + "  float shoulder = exp(-sq((t - 0.91) / 0.068));\n"
+            + "  c *= 1.0 - shoulder * (0.093 + 0.072 * max(l, 0.0));\n"
+            // Interactive finger light bloom
+            + "  float2 delta = (p - touch.xy) / max(touch.w, 1.0);\n"
+            + "  float glow = touch.z * exp(-dot(delta, delta)) * (0.07 + 0.22 * t3);\n"
+            + "  float k = clamp(shine * (glint + 0.135 * gathering) + glow, 0.0, 0.92);\n"
+            + "  c = mix(c, float3(1.0), k);\n"
+            + "  float cover = 1.0;\n"
+            + "  float3 rgb = c;\n"
+            // Live Silk premultiplied-alpha correction over the translucent sheet
+            + "  if (live > 0.5) {\n"
+            + "    float3 base = float3(pic.eval(org + p).rgb);\n"
+            + "    cover = 0.11 + 0.50 * t3 + 0.39 * veil;\n"
+            + "    if (autoInk > 0.5) {\n"
+            + "      float3 x = dark > 0.5 ? c : 1.0 - c;\n"
+            + "      float3 bg = dark > 0.5 ? base : 1.0 - base;\n"
+            + "      float lim = dark > 0.5 ? 0.435 : 0.465;\n"
+            + "      float sc = min(1.0, lim / max(peak(x), 0.001));\n"
+            + "      x *= mix(1.0, sc, readability);\n"
+            + "      c = dark > 0.5 ? x : 1.0 - x;\n"
+            + "      float leak = (1.0 - sheet) * peak(1.0 - bg);\n"
+            + "      float req = 1.0 - clamp((lim - peak(x)) / max(leak, 0.001), 0.0, 1.0);\n"
+            + "      cover = max(cover, req * readability);\n"
+            + "    }\n"
+            + "    float3 need = max((base - c) / max(base, float3(0.001)),\n"
+            + "                      (c - base) / max(1.0 - base, float3(0.001)));\n"
+            + "    cover = clamp(max(peak(need), cover), 0.0, 1.0);\n"
+            + "    rgb = clamp(c - (1.0 - cover) * base, 0.0, cover);\n"
+            + "  }\n"
+            + "  return half4(half3(rgb * aa), half(aa * cover + (1.0 - aa) * sh)) * half(alpha);\n"
             + "}\n";
 
     /** Panta-Morphe's dual-end AGSL mist shader for the toolbar/suggestion strip and bottom nav bar. */
@@ -170,10 +184,13 @@ public final class LiquidGlass {
     private static int[] tiny, popTiny;
     private static int tinyW, tinyH;
     private static int width, height, below;
-    private static int average = 0xFF1B1F2E;
+    private static float footSceneY = -1f;
+    private static float sheetAlpha = 0.62f;
+    private static int average = 0xFF192333;
     private static WeakReference<View> panel = new WeakReference<>(null);
-    private static Object splitShader, plainShader, popSplitShader, popPlainShader, liveShader, mistShader;
-    private static boolean shaderFailed;
+    private static Object keyShader, popKeyShader, mistShader;
+    private static boolean opticalShaderFailed, mistShaderFailed;
+    private static final Map<Long, Float> MILK_CACHE = new HashMap<>(64);
 
     private static final Paint GLASS = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint FLAT = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -191,6 +208,8 @@ public final class LiquidGlass {
             String picture,
             int photoStamp,
             boolean live,
+            boolean appearanceDark,
+            int themeSeed,
             int kind,
             int inkMode,
             int letterColor,
@@ -216,13 +235,15 @@ public final class LiquidGlass {
             int lowFade,       // 0..90 dp
             int popMist,       // 0..28
             int popBlur,       // 0..28
-            int liveBlurPx,    // 0..96 px (Live Glass mode)
-            float liveTint,    // 0..0.8 (Live Glass panel tint)
+            int liveBlurPx,    // 0..96 px (Live Silk mode)
+            float liveTint,    // 0..0.8 (Live Silk sheet intensity)
             int tier) {
 
         boolean samePicture(Look o) {
             return o != null
                     && live == o.live
+                    && appearanceDark == o.appearanceDark
+                    && themeSeed == o.themeSeed
                     && picture.equals(o.picture)
                     && photoStamp == o.photoStamp
                     && letterColor == o.letterColor
@@ -239,93 +260,132 @@ public final class LiquidGlass {
         }
     }
 
-    // ---------------------------------------------------------------- picture preparation
+    // ---------------------------------------------------------------- picture & silk field preparation
 
-    /** Prepares the refracting background buffers for the current keyboard dimensions. */
-    public static void prepare(Context context, View root, int under, Look wanted, float density) {
+    /**
+     * Prepares the refracting background buffers (Picture, Optical Silk, or Live Silk) for the current
+     * keyboard dimensions and shared navigation extension.
+     *
+     * @param under       pixels below {@code root} covered by the joined navigation bar (Android 14 or 15)
+     * @param footYInRoot top edge of the bottom navigation strip relative to {@code root.top}, or {@code < 0} if none
+     * @param blurWorking whether cross-window {@code BackgroundBlurDrawable} is active behind the panel
+     */
+    public static void prepare(
+            Context context,
+            View root,
+            int under,
+            float footYInRoot,
+            Look wanted,
+            float density,
+            boolean blurWorking) {
         panel = new WeakReference<>(root);
         look = wanted;
-        if (wanted == null) return;
-        if (wanted.live) {
-            releaseBitmapsOnly();
-            average = wanted.lightInk ? 0xFF141821 : 0xFFF2F5FA;
-            return;
-        }
-        int w = root.getWidth(), h = root.getHeight() + under;
+        if (wanted == null || root == null) return;
+        int w = root.getWidth(), h = root.getHeight() + Math.max(0, under);
         if (w <= 0 || h <= 0) return;
+
+        sheetAlpha = wanted.live
+                ? (blurWorking ? Math.min(0.88f, 0.46f + 0.72f * wanted.liveTint) : 1f)
+                : 1f;
+
         boolean fits = sharp != null && w == width && h <= height && h > height * 0.6f;
-        below = under;
+        below = Math.max(0, under);
+        if (!fits) {
+            width = w;
+            height = wanted.live ? h : Math.round(h * 1.08f);
+        }
+        footSceneY = footYInRoot >= 0f ? (height - below - root.getHeight() + footYInRoot) : -1f;
+
         if (fits && wanted.samePicture(paintedLook)) return;
-        width = w;
-        if (!fits) height = Math.round(h * 1.08f);
         try {
             paint(context, wanted, density);
             paintedLook = wanted;
         } catch (RuntimeException | OutOfMemoryError failure) {
-            Log.w(TAG, "picture", failure);
+            Log.w(TAG, "prepare", failure);
             release();
         }
     }
 
+    /** Updates the centralized bottom mist line without repainting bitmaps. */
+    public static void setFootY(View root, float footYInRoot) {
+        if (root == null) return;
+        footSceneY = footYInRoot >= 0f ? (height - below - root.getHeight() + footYInRoot) : -1f;
+    }
+
     private static void paint(Context context, Look l, float density) {
         long start = SystemClock.uptimeMillis();
-        float s = Math.min(1f, MAX_WIDTH / (float) width);
+        MILK_CACHE.clear();
+        boolean isField = GlassPictures.isField(l.picture);
+        int maxW = isField ? MAX_FIELD_WIDTH : MAX_PHOTO_WIDTH;
+        float s = Math.min(1f, maxW / (float) width);
         int w = Math.max(8, Math.round(width * s));
         int h = Math.max(8, Math.round(height * s));
-        Bitmap full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(full);
-        canvas.drawColor(0xFF1D2230);
-        Bitmap src = GlassPictures.load(context, l.picture, 2000);
-        if (src != null) {
-            float scale = Math.max(w / (float) src.getWidth(), h / (float) src.getHeight()) * l.zoom;
-            Matrix m = new Matrix();
-            m.setScale(scale, scale);
-            m.postTranslate((w - src.getWidth() * scale) * l.panX, (h - src.getHeight() * scale) * l.panY);
-            canvas.drawBitmap(src, m, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
-        }
-        if (l.dim > 0.001f) {
-            canvas.drawColor(Math.round(l.dim * 255f) << 24);
+
+        Bitmap full;
+        if (isField) {
+            float pitchFull = Math.max(30f * density, Math.min(48f * density, width / 10f));
+            float pitchScaled = Math.max(6f, pitchFull * s);
+            float z = l.live ? 1f : l.zoom;
+            float px = l.live ? 0.5f : l.panX;
+            float py = l.live ? 0.5f : l.panY;
+            float dm = l.live ? 0f : l.dim;
+            full = GlassPictures.renderFieldBitmap(context, l.picture, l.appearanceDark, w, h, pitchScaled, z, px, py, dm);
+        } else {
+            full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(full);
+            canvas.drawColor(0xFF19202D);
+            Bitmap src = GlassPictures.load(context, l.picture, 2000);
+            if (src != null) {
+                float scale = Math.max(w / (float) src.getWidth(), h / (float) src.getHeight()) * l.zoom;
+                Matrix m = new Matrix();
+                m.setScale(scale, scale);
+                m.postTranslate((w - src.getWidth() * scale) * l.panX, (h - src.getHeight() * scale) * l.panY);
+                canvas.drawBitmap(src, m, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+            }
+            if (l.dim > 0.001f) {
+                canvas.drawColor(Math.round(l.dim * 255f) << 24);
+            }
         }
 
-        // Exact Panta blur curve: Clear mode (blur=0.06) produces radius < 0.7px -> 100% SHARP crystal lens!
+        // Quadratic blur curve: Clear mode (blur=0.06) produces radius < 0.7px -> 100% sharp crystal lens!
         float effDensity = density * s;
         Bitmap softBmp = blurred(full, l.blur * l.blur * 18f * effDensity);
-        Bitmap popSoftBmp = blurred(full, l.popBlur * effDensity * 1.5f);
-        Bitmap calmBmp = blurred(full, l.topMist * effDensity * 1.7f);
-        Bitmap lowBmp = l.lowMist == l.topMist ? calmBmp : blurred(full, l.lowMist * effDensity * 1.7f);
+        Bitmap popSoftBmp = l.live ? softBmp : blurred(full, l.popBlur * effDensity * 1.5f);
+        Bitmap calmBmp = l.live ? full : blurred(full, l.topMist * effDensity * 1.7f);
+        Bitmap lowBmp = l.live ? full : (l.lowMist == l.topMist ? calmBmp : blurred(full, l.lowMist * effDensity * 1.7f));
 
-        // Tiny readability grid for per-key adaptive contrast
+        // Fine 8px readability grid for per-key localized contrast
         tinyW = Math.max(2, (w + TINY - 1) / TINY);
         tinyH = Math.max(2, (h + TINY - 1) / TINY);
         tiny = samplePixels(softBmp, tinyW, tinyH);
         popTiny = popSoftBmp == softBmp ? tiny : samplePixels(popSoftBmp, tinyW, tinyH);
         average = GlassTone.mean(tiny);
 
-        // Per-tile readability tint maps for top & bottom ground mist
-        Bitmap topTintBmp = buildTintBitmap(calmBmp, w, h, effDensity, l);
-        Bitmap lowTintBmp = lowBmp == calmBmp ? topTintBmp : buildTintBitmap(lowBmp, w, h, effDensity, l);
+        // Per-tile readability tint maps for top & bottom ground mist (opaque picture/silk modes)
+        Bitmap topTintBmp = l.live ? null : buildTintBitmap(calmBmp, w, h, effDensity, l);
+        Bitmap lowTintBmp = l.live ? null : (lowBmp == calmBmp ? topTintBmp : buildTintBitmap(lowBmp, w, h, effDensity, l));
 
         sharp = upload(full);
         lens = softBmp == full ? sharp : upload(softBmp);
         popLens = popSoftBmp == full ? sharp : (popSoftBmp == softBmp ? lens : upload(popSoftBmp));
         calm = calmBmp == full ? sharp : upload(calmBmp);
         low = lowBmp == calmBmp ? calm : (lowBmp == full ? sharp : upload(lowBmp));
-        topTint = upload(topTintBmp);
-        lowTint = lowTintBmp == topTintBmp ? topTint : upload(lowTintBmp);
+        topTint = topTintBmp == null ? null : upload(topTintBmp);
+        lowTint = lowTintBmp == topTintBmp ? topTint : (lowTintBmp == null ? null : upload(lowTintBmp));
 
         sharpShader = makeShader(sharp, Shader.TileMode.MIRROR);
         lensShader = lens == sharp ? sharpShader : makeShader(lens, Shader.TileMode.MIRROR);
         popLensShader = popLens == lens ? lensShader : makeShader(popLens, Shader.TileMode.MIRROR);
         calmShader = makeShader(calm, Shader.TileMode.CLAMP);
         lowShader = low == calm ? calmShader : makeShader(low, Shader.TileMode.CLAMP);
-        topTintShader = makeShader(topTint, Shader.TileMode.CLAMP);
-        lowTintShader = lowTint == topTint ? topTintShader : makeShader(lowTint, Shader.TileMode.CLAMP);
+        topTintShader = topTint == null ? null : makeShader(topTint, Shader.TileMode.CLAMP);
+        lowTintShader = lowTint == topTint ? topTintShader : (lowTint == null ? null : makeShader(lowTint, Shader.TileMode.CLAMP));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) bindShaders();
-        Log.d(TAG, "picture " + l.picture + " " + w + "x" + h + " in " + (SystemClock.uptimeMillis() - start) + " ms");
+        Log.d(TAG, "prepared " + l.picture + " " + w + "x" + h + (l.live ? " (live)" : "")
+                + " in " + (SystemClock.uptimeMillis() - start) + " ms");
     }
 
-    /** Exact Panta downscaled Gaussian-like blur; returns {@code from} untouched when radius < 0.7px. */
     private static Bitmap blurred(Bitmap from, float radiusPx) {
         if (radiusPx < 0.7f) return from;
         int w = from.getWidth(), h = from.getHeight();
@@ -393,23 +453,29 @@ public final class LiquidGlass {
         sharpShader = lensShader = popLensShader = calmShader = lowShader = topTintShader = lowTintShader = null;
         tiny = popTiny = null;
         paintedLook = null;
+        MILK_CACHE.clear();
     }
 
     /** Frees all cached GPU textures and shaders when switching away from Liquid Glass. */
     public static void release() {
         releaseBitmapsOnly();
-        splitShader = plainShader = popSplitShader = popPlainShader = liveShader = mistShader = null;
+        keyShader = popKeyShader = mistShader = null;
+        footSceneY = -1f;
     }
 
     public static int average() {
         return average;
     }
 
+    public static float currentSheetAlpha() {
+        return sheetAlpha;
+    }
+
     public static Look currentLook() {
         return look;
     }
 
-    // ---------------------------------------------------------------- coordinate mapping
+    // ---------------------------------------------------------------- shared coordinate mapping
 
     private static float[] origin(View host) {
         View root = panel.get();
@@ -430,8 +496,8 @@ public final class LiquidGlass {
             at = next;
         }
         if (at == null) {
-            host.getLocationOnScreen(HERE);
-            root.getLocationOnScreen(THERE);
+            host.getLocationInWindow(HERE);
+            root.getLocationInWindow(THERE);
             x = HERE[0] - THERE[0];
             y = HERE[1] - THERE[1];
         }
@@ -440,14 +506,11 @@ public final class LiquidGlass {
         return ORIGIN;
     }
 
-    // ---------------------------------------------------------------- key drawing
+    // ---------------------------------------------------------------- unified optical key drawing
 
     /**
-     * Draws one Liquid Glass key, pill, chip, popup, or action button.
-     *
-     * @param explicitTint non-zero ARGB to override adaptive milk (used for Enter/action key or activated keys)
-     * @param isPopup      true for popup bubbles/menus (uses popup blur buffer)
-     * @param isModifier   true for modifier/function keys (subtle extra depth)
+     * Draws one Liquid Glass key, pill, chip, popup, or action button using the unified
+     * cubic-superellipse Snell's-law optical shader.
      */
     public static void draw(
             Canvas canvas,
@@ -466,37 +529,19 @@ public final class LiquidGlass {
             float touchY,
             int alpha) {
         Look l = look;
-        float r = Math.min(radius, Math.min(w, h) * 0.5f);
+        float m = Math.min(w, h) * 0.5f;
+        float r = Math.min(radius, m);
         BOX.set(0, 0, w, h);
         if (l == null) {
-            drawFallbackSolid(canvas, r, explicitTint != 0 ? explicitTint : 0xCC222630, alpha);
+            drawFallbackSolid(canvas, r, explicitTint != 0 ? explicitTint : 0xCC1C2230, alpha);
             return;
         }
 
-        // Mode 1: iOS 26 Live Backdrop Liquid Glass (floating specular glass over live window blur)
-        if (l.live) {
-            int fillColor = resolveLiveFill(l, explicitTint, isPopup, isModifier);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    && l.tier != ColorOs17Prefs.TIER_SOLID
-                    && !shaderFailed
-                    && canvas.isHardwareAccelerated()) {
-                try {
-                    drawLiveGlass(canvas, w, h, r, density, fillColor, press * l.glow, touchX, touchY, alpha, l);
-                    return;
-                } catch (RuntimeException failure) {
-                    shaderFailed = true;
-                    Log.w(TAG, "live shader", failure);
-                }
-            }
-            drawLiveFallback(canvas, h, r, density, fillColor, press * l.glow, alpha, l);
-            return;
-        }
-
-        // Mode 2: Picture Refraction Liquid Glass (Panta-Morphe / Glisse AGSL lens)
         View host = owner.getCallback() instanceof View v ? v : null;
         if (lens == null || host == null || !canvas.isHardwareAccelerated()) {
             int fallbackFill = explicitTint != 0 ? explicitTint
-                    : GlassTone.mix(GlassTone.readable(average, l.lightInk), GlassTone.milkColor(l.lightInk), Math.max(0.24f, l.milk));
+                    : GlassTone.mix(GlassTone.readable(average, l.lightInk), GlassTone.milkColor(l.lightInk),
+                    Math.max(0.24f, l.milk));
             drawFallbackSolid(canvas, r, fallbackFill, alpha);
             return;
         }
@@ -508,29 +553,35 @@ public final class LiquidGlass {
             oy += image.getPaddingTop();
         }
 
-        int milkRgb;
-        float dense;
+        float veil = Math.min(0.80f, l.milk + (isModifier ? 0.025f : 0f));
+        float guard = l.live ? veil : Math.max(veil, resolveAdaptiveDensityCached(l, ox, oy, w, h, isPopup, isModifier));
+        int filmColor = resolvePlainMilkColor(l);
+
         if (explicitTint != 0) {
-            milkRgb = explicitTint;
-            dense = Color.alpha(explicitTint) / 255f;
-        } else {
-            milkRgb = resolvePlainMilkColor(l);
-            dense = resolveAdaptiveDensity(l, ox, oy, w, h, isPopup, isModifier);
+            filmColor = explicitTint;
+            veil = guard = Color.alpha(explicitTint) / 255f;
+        } else if (l.inkMode == ColorOs17Prefs.INK_CUSTOM) {
+            veil = guard = Math.abs(l.glassTone) * 0.90f;
+        }
+
+        if (isPopup) {
+            veil = Math.max(veil, l.live ? 0.72f : 0.25f);
+            guard = Math.max(guard, veil);
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && l.tier != ColorOs17Prefs.TIER_SOLID
-                && !shaderFailed) {
+                && !opticalShaderFailed) {
             try {
-                drawPictureGlass(canvas, ox, oy, w, h, r, density, milkRgb, dense, isPopup,
-                        press * l.glow, touchX, touchY, alpha, l);
+                drawOpticalGlass(canvas, ox, oy, w, h, r, m, density, filmColor, veil, guard,
+                        explicitTint == 0, isPopup, press, touchX, touchY, alpha, l);
                 return;
             } catch (RuntimeException failure) {
-                shaderFailed = true;
-                Log.w(TAG, "picture shader", failure);
+                opticalShaderFailed = true;
+                Log.w(TAG, "optical shader", failure);
             }
         }
-        drawPictureFallback(canvas, ox, oy, h, r, density, milkRgb, dense, press * l.glow, alpha, l);
+        drawFallbackGlass(canvas, ox, oy, h, r, density, filmColor, guard, press * l.glow, alpha, l);
     }
 
     private static int resolvePlainMilkColor(Look l) {
@@ -540,53 +591,47 @@ public final class LiquidGlass {
         return GlassTone.milkColor(l.lightInk);
     }
 
-    private static float resolveAdaptiveDensity(Look l, float ox, float oy, float w, float h,
-            boolean isPopup, boolean isModifier) {
+    private static float resolveAdaptiveDensityCached(Look l, float ox, float oy, float w, float h,
+                                                      boolean isPopup, boolean isModifier) {
         if (l.inkMode == ColorOs17Prefs.INK_CUSTOM) {
             float base = Math.abs(l.glassTone) * 0.90f;
             return isPopup ? Math.max(0.45f, base) : Math.min(0.92f, base + (isModifier ? 0.05f : 0f));
         }
-        float least = l.milk + (isModifier ? 0.05f : 0f);
-        if (isPopup) least = Math.max(least, 0.32f);
-        int[] grid = isPopup ? popTiny : tiny;
-        if (grid == null || width <= 0 || height <= 0) return Math.max(least, 0.22f);
-        float sx = tinyW / (float) width;
-        float sy = tinyH / (float) height;
-        float gl = ox * sx, gt = oy * sy, gr = (ox + w) * sx, gb = (oy + h) * sy;
-        boolean wide = w > h * 2.2f;
-        return wide
-                ? GlassTone.milkForLong(grid, tinyW, tinyH, gl, gt, gr, gb, l.letterColor, least)
-                : GlassTone.milkFor(grid, tinyW, tinyH, gl, gt, gr, gb, l.letterColor, least);
-    }
+        long key = ((long) (Math.round(ox) & 0xFFFF) << 48)
+                | ((long) (Math.round(oy) & 0xFFFF) << 32)
+                | ((long) (Math.round(w) & 0x7FFF) << 17)
+                | ((long) (Math.round(h) & 0x7FFF) << 2)
+                | (isPopup ? 2L : 0L)
+                | (isModifier ? 1L : 0L);
+        Float cached = MILK_CACHE.get(key);
+        if (cached != null) return cached;
 
-    private static int resolveLiveFill(Look l, int explicitTint, boolean isPopup, boolean isModifier) {
-        if (explicitTint != 0) return explicitTint;
-        if (l.inkMode == ColorOs17Prefs.INK_CUSTOM) {
-            int base = l.glassTone < 0f ? 0x10131A : 0xFFFFFF;
-            float a = Math.max(0.08f, Math.min(0.88f, Math.abs(l.glassTone) * 0.80f + (isModifier ? 0.08f : 0f)));
-            if (isPopup) a = Math.max(a, 0.82f);
-            return base | (Math.round(a * 255f) << 24);
-        }
-        if (l.lightInk) {
-            // Dark iOS 26 Liquid Glass: translucent luminous obsidian keys over blurred backdrop
-            float a = isPopup ? 0.84f : (isModifier ? 0.22f : 0.14f) + l.milk * 0.55f;
-            int rgb = isModifier ? 0x1C202B : 0x262B38;
-            return rgb | (Math.min(242, Math.round(a * 255f)) << 24);
+        float least = l.milk + (isModifier ? 0.025f : 0f);
+        if (isPopup) least = Math.max(least, 0.25f);
+        int[] grid = isPopup ? popTiny : tiny;
+        float computed;
+        if (grid == null || width <= 0 || height <= 0) {
+            computed = Math.max(least, 0.22f);
         } else {
-            // Light iOS 26 Liquid Glass: airy crystal-white keys over bright frosted backdrop
-            float a = isPopup ? 0.90f : (isModifier ? 0.42f : 0.62f) + l.milk * 0.35f;
-            int rgb = isModifier ? 0xE6ECF5 : 0xFFFFFF;
-            return rgb | (Math.min(246, Math.round(a * 255f)) << 24);
+            float sx = tinyW / (float) width;
+            float sy = tinyH / (float) height;
+            float gl = ox * sx, gt = oy * sy, gr = (ox + w) * sx, gb = (oy + h) * sy;
+            boolean wide = w > h * 2.2f;
+            computed = wide
+                    ? GlassTone.milkForLong(grid, tinyW, tinyH, gl, gt, gr, gb, l.letterColor, least)
+                    : GlassTone.milkFor(grid, tinyW, tinyH, gl, gt, gr, gb, l.letterColor, least);
         }
+        if (MILK_CACHE.size() > 160) MILK_CACHE.clear();
+        MILK_CACHE.put(key, computed);
+        return computed;
     }
 
     @RequiresApi(33)
     private static void bindShaders() {
-        if (splitShader instanceof RuntimeShader s) s.setInputShader("pic", lensShader);
-        if (plainShader instanceof RuntimeShader s) s.setInputShader("pic", lensShader);
-        if (popSplitShader instanceof RuntimeShader s) s.setInputShader("pic", popLensShader);
-        if (popPlainShader instanceof RuntimeShader s) s.setInputShader("pic", popLensShader);
-        if (mistShader instanceof RuntimeShader m) {
+        if (keyShader instanceof RuntimeShader s && lensShader != null) s.setInputShader("pic", lensShader);
+        if (popKeyShader instanceof RuntimeShader s && popLensShader != null) s.setInputShader("pic", popLensShader);
+        if (mistShader instanceof RuntimeShader m && calmShader != null && topTintShader != null
+                && lowShader != null && lowTintShader != null) {
             m.setInputShader("calm", calmShader);
             m.setInputShader("tint", topTintShader);
             m.setInputShader("low", lowShader);
@@ -595,24 +640,13 @@ public final class LiquidGlass {
     }
 
     @RequiresApi(33)
-    private static RuntimeShader pictureShader(boolean fringes, boolean isPopup) {
-        Object have = isPopup ? (fringes ? popSplitShader : popPlainShader) : (fringes ? splitShader : plainShader);
+    private static RuntimeShader opticalShader(boolean isPopup) {
+        Object have = isPopup ? popKeyShader : keyShader;
         if (have instanceof RuntimeShader s) return s;
-        RuntimeShader s = new RuntimeShader(PICTURE_SHADER.replace("SAMPLE", fringes ? SPLIT : PLAIN));
+        RuntimeShader s = new RuntimeShader(OPTICAL_SHADER);
         s.setInputShader("pic", isPopup ? popLensShader : lensShader);
-        if (isPopup) {
-            if (fringes) popSplitShader = s; else popPlainShader = s;
-        } else {
-            if (fringes) splitShader = s; else plainShader = s;
-        }
-        return s;
-    }
-
-    @RequiresApi(33)
-    private static RuntimeShader liveGlassShader() {
-        if (liveShader instanceof RuntimeShader s) return s;
-        RuntimeShader s = new RuntimeShader(LIVE_SHADER);
-        liveShader = s;
+        if (isPopup) popKeyShader = s;
+        else keyShader = s;
         return s;
     }
 
@@ -629,96 +663,67 @@ public final class LiquidGlass {
     }
 
     @RequiresApi(33)
-    private static void drawPictureGlass(
-            Canvas canvas, float ox, float oy, float w, float h, float r, float density,
-            int milkRgb, float dense, boolean isPopup, float press, float touchX, float touchY, int alpha, Look l) {
-        boolean fringes = l.tier == ColorOs17Prefs.TIER_FULL && l.fringe > 0.005f;
-        RuntimeShader s = pictureShader(fringes, isPopup);
-        float half = Math.min(w, h) * 0.5f;
-        float bezel = Math.max(1f, Math.min(half, 15f * density * l.rim));
-        float room = 4.5f * density;
-        s.setFloatUniform("org", ox, oy);
-        s.setFloatUniform("box", 0f, 0f, w, h);
-        s.setFloatUniform("radius", r);
-        s.setFloatUniform("px", density);
-        s.setFloatUniform("bezel", bezel);
-        s.setFloatUniform("bend", bezel * 2.1f * l.bend);
-        s.setFloatUniform("fringe", l.fringe * 0.45f);
-        s.setFloatUniform("shine", l.shine * (l.lightInk ? 0.82f : 1.0f));
-        s.setFloatUniform("glowBase", l.lightInk ? 0.42f : 0.46f);
-        s.setFloatUniform("touchTint", l.lightInk ? 0.45f : 0f);
-        s.setFloatUniform("vibrancy", l.vibrancy);
-        s.setFloatUniform("magnify", l.magnify);
-        s.setFloatUniform("room", room);
-        s.setFloatUniform("alpha", alpha / 255f);
-        s.setFloatUniform("milk", Color.red(milkRgb) / 255f, Color.green(milkRgb) / 255f, Color.blue(milkRgb) / 255f, dense);
-        s.setFloatUniform("touch", touchX, touchY, press, Math.max(34f * density, h * 0.95f));
-        GLASS.setShader(s);
-        canvas.drawRect(-room, -room, w + room, h + room, GLASS);
-    }
-
-    @RequiresApi(33)
-    private static void drawLiveGlass(
-            Canvas canvas, float w, float h, float r, float density, int fillColor,
+    private static void drawOpticalGlass(
+            Canvas canvas, float ox, float oy, float w, float h, float r, float m, float density,
+            int filmColor, float veil, float guard, boolean plainKey, boolean isPopup,
             float press, float touchX, float touchY, int alpha, Look l) {
-        RuntimeShader s = liveGlassShader();
-        float half = Math.min(w, h) * 0.5f;
-        float bezel = Math.max(1f, Math.min(half, 15f * density * l.rim));
-        float room = 4.5f * density;
-        s.setFloatUniform("box", 0f, 0f, w, h);
+        RuntimeShader s = opticalShader(isPopup);
+        float bezel = Math.max(1f, Math.min(m * 0.94f, Math.min(m * 0.74f, 11.5f * density) * l.rim));
+        float room = 4f * density;
+        s.setFloatUniform("org", ox, oy);
+        s.setFloatUniform("size", w, h);
         s.setFloatUniform("radius", r);
         s.setFloatUniform("px", density);
         s.setFloatUniform("bezel", bezel);
+        s.setFloatUniform("bend", l.bend);
+        s.setFloatUniform("fringe", l.tier == ColorOs17Prefs.TIER_FULL ? l.fringe : 0f);
         s.setFloatUniform("shine", l.shine);
-        s.setFloatUniform("darkMode", l.lightInk ? 1f : 0f);
+        s.setFloatUniform("vibrancy", l.vibrancy);
+        s.setFloatUniform("magnify", Math.min(0.20f, l.magnify + 0.035f * press * l.pull));
         s.setFloatUniform("room", room);
         s.setFloatUniform("alpha", alpha / 255f);
-        s.setFloatUniform("fill", Color.red(fillColor) / 255f, Color.green(fillColor) / 255f,
-                Color.blue(fillColor) / 255f, Color.alpha(fillColor) / 255f);
-        s.setFloatUniform("touch", touchX, touchY, press, Math.max(34f * density, h * 0.95f));
+        s.setFloatUniform("live", l.live ? 1f : 0f);
+        s.setFloatUniform("dark", l.lightInk ? 1f : 0f);
+        s.setFloatUniform("touch", touchX, touchY, press * l.glow, Math.max(h * 0.90f, 28f * density));
+        s.setColorUniform("film", filmColor | 0xFF000000);
+        s.setFloatUniform("veil", veil);
+        s.setFloatUniform("guard", guard);
+        s.setFloatUniform("sheet", sheetAlpha);
+        s.setFloatUniform("autoInk", l.inkMode == ColorOs17Prefs.INK_AUTO && plainKey ? 1f : 0f);
+        GLASS.setAlpha(255);
         GLASS.setShader(s);
         canvas.drawRect(-room, -room, w + room, h + room, GLASS);
     }
 
-    private static void drawPictureFallback(
+    private static void drawFallbackGlass(
             Canvas canvas, float ox, float oy, float h, float r, float density,
             int milkRgb, float dense, float press, int alpha, Look l) {
-        place(lensShader, lens, ox, oy);
-        FLAT.setShader(lensShader);
-        FLAT.setAlpha(alpha);
-        canvas.drawRoundRect(BOX, r, r, FLAT);
-        place(lensShader, lens, 0, 0);
-        FLAT.setShader(null);
-        FLAT.setColor((milkRgb & 0x00FFFFFF) | (Math.min(255, Math.round(dense * 255f)) << 24));
-        canvas.drawRoundRect(BOX, r, r, FLAT);
-        if (press > 0.005f) {
-            FLAT.setColor(Color.argb(Math.min(255, Math.round(press * 90f)), 255, 255, 255));
+        if (l.live) {
+            FLAT.setShader(null);
+            int a = Math.min(242, Math.round((0.18f + dense * 0.72f) * alpha));
+            FLAT.setColor((milkRgb & 0x00FFFFFF) | (a << 24));
+            canvas.drawRoundRect(BOX, r, r, FLAT);
+        } else {
+            place(lensShader, lens, ox, oy);
+            FLAT.setShader(lensShader);
+            FLAT.setAlpha(alpha);
+            canvas.drawRoundRect(BOX, r, r, FLAT);
+            place(lensShader, lens, 0, 0);
+            FLAT.setShader(null);
+            FLAT.setColor((milkRgb & 0x00FFFFFF) | (Math.min(255, Math.round(dense * 255f)) << 24));
             canvas.drawRoundRect(BOX, r, r, FLAT);
         }
-        drawSpecularStroke(canvas, h, r, density, l.shine);
-    }
-
-    private static void drawLiveFallback(
-            Canvas canvas, float h, float r, float density, int fillColor, float press, int alpha, Look l) {
-        FLAT.setShader(null);
-        FLAT.setColor(fillColor);
-        FLAT.setAlpha(Math.round(Color.alpha(fillColor) * (alpha / 255f)));
-        canvas.drawRoundRect(BOX, r, r, FLAT);
         if (press > 0.005f) {
-            FLAT.setColor(Color.argb(Math.min(255, Math.round(press * 80f)), 255, 255, 255));
+            FLAT.setColor(Color.argb(Math.min(255, Math.round(press * 70f)), 255, 255, 255));
             canvas.drawRoundRect(BOX, r, r, FLAT);
         }
-        drawSpecularStroke(canvas, h, r, density, l.shine);
-    }
-
-    private static void drawSpecularStroke(Canvas canvas, float h, float r, float density, float shine) {
-        float line = Math.max(1f, density * 0.95f);
-        int bright = Math.min(255, Math.round(shine * 185f));
-        int dim = Math.min(255, Math.round(shine * 68f));
+        float line = Math.max(1f, density * 0.85f);
+        int bright = Math.min(255, Math.round(l.shine * 155f));
+        int dim = Math.min(255, Math.round(l.shine * 52f));
         RIM.setStyle(Paint.Style.STROKE);
         RIM.setStrokeWidth(line);
         RIM.setShader(new LinearGradient(0f, 0f, 0f, h,
-                new int[]{Color.argb(bright, 255, 255, 255), Color.argb(dim / 2, 255, 255, 255), Color.argb(dim, 255, 255, 255)},
+                new int[]{Color.argb(bright, 255, 255, 255), Color.TRANSPARENT, Color.argb(dim, 255, 255, 255)},
                 null, Shader.TileMode.CLAMP));
         BOX.inset(line * 0.5f, line * 0.5f);
         canvas.drawRoundRect(BOX, r, r, RIM);
@@ -732,16 +737,40 @@ public final class LiquidGlass {
         canvas.drawRoundRect(BOX, r, r, FLAT);
     }
 
-    // ---------------------------------------------------------------- ground & mist
+    // ---------------------------------------------------------------- continuous ground, mist & live silk sheet
 
     /**
-     * Draws the refracting picture behind the keyboard, with smooth AGSL top mist (toolbar/suggestions)
-     * and bottom mist (navigation bar strip) fading seamlessly into the sharp key area.
+     * Draws the translucent Optical Silk sheet in Live Silk mode using the exact shared coordinate
+     * system across the keyboard root and joined bottom navigation strip.
      */
-    static void ground(Canvas canvas, View host, RectF area, float calmTo, float footFrom, float density, int fallback) {
+    static void drawLiveSheet(Canvas canvas, View host, RectF area, int fallback) {
+        Look l = look;
+        int alpha = Math.max(0, Math.min(255, Math.round(sheetAlpha * 255f)));
+        if (sharp == null || l == null || sharpShader == null) {
+            FLAT.setShader(null);
+            FLAT.setColor((fallback & 0x00FFFFFF) | (alpha << 24));
+            canvas.drawRect(area, FLAT);
+            return;
+        }
+        float[] at = origin(host);
+        place(sharpShader, sharp, at[0], at[1]);
+        FLAT.setShader(sharpShader);
+        FLAT.setAlpha(alpha);
+        canvas.drawRect(area, FLAT);
+        place(sharpShader, sharp, 0, 0);
+        FLAT.setShader(null);
+        FLAT.setAlpha(255);
+    }
+
+    /**
+     * Draws the refracting picture or Optical Silk backdrop behind the keyboard and joined bottom
+     * navigation strip, with seamless AGSL top mist (toolbar/suggestions) and bottom mist.
+     */
+    static void ground(Canvas canvas, View host, RectF area, float calmTo, float density, int fallback) {
         Look l = look;
         if (sharp == null || l == null || !canvas.isHardwareAccelerated()) {
             FLAT.setShader(null);
+            FLAT.setAlpha(255);
             FLAT.setColor(fallback);
             canvas.drawRect(area, FLAT);
             return;
@@ -752,14 +781,18 @@ public final class LiquidGlass {
         place(sharpShader, sharp, ox, oy);
         FLAT.setShader(sharpShader);
         canvas.drawRect(area, FLAT);
+        place(sharpShader, sharp, 0, 0);
 
         boolean fullMist = calmTo >= GlassGroundDrawable.WHOLE * 0.5f;
         float topLine = fullMist ? 0f : (calmTo > 0f ? oy + calmTo : 0f);
-        float footLine = footFrom > 0f ? oy + footFrom : 0f;
+        float footLine = footSceneY;
         boolean wantTop = fullMist || (topLine > 0f && l.topMist > 0);
-        boolean wantLow = !fullMist && footLine > 0f && l.lowMist > 0;
+        boolean wantLow = !fullMist && footLine >= 0f && l.lowMist > 0;
 
-        if ((wantTop || wantLow) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && calm != null && topTint != null) {
+        if ((wantTop || wantLow)
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && !mistShaderFailed
+                && calm != null && topTint != null && low != null && lowTint != null) {
             try {
                 RuntimeShader m = mistRuntimeShader();
                 m.setFloatUniform("org", ox, oy);
@@ -771,6 +804,7 @@ public final class LiquidGlass {
                 FLAT.setShader(null);
                 return;
             } catch (RuntimeException failure) {
+                mistShaderFailed = true;
                 Log.w(TAG, "mist shader", failure);
             }
         }
@@ -782,12 +816,13 @@ public final class LiquidGlass {
             if (fullMist) {
                 canvas.drawRect(area, FLAT);
                 FLAT.setShader(null);
-                int veil = l.lightInk ? 0x50000000 : 0x78FFFFFF;
-                FLAT.setColor(veil);
+                int veilColor = l.lightInk ? 0x50000000 : 0x78FFFFFF;
+                FLAT.setColor(veilColor);
                 canvas.drawRect(area, FLAT);
             } else if (calmTo > area.top) {
                 canvas.drawRect(area.left, area.top, area.right, Math.min(area.bottom, calmTo), FLAT);
             }
+            place(calmShader, calm, 0, 0);
         }
         FLAT.setShader(null);
     }

@@ -8,7 +8,6 @@ import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ImageDecoder;
-import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -31,26 +30,44 @@ import java.util.concurrent.ConcurrentHashMap;
 import dev.coloros17.gboard.extension.theme.ColorOs17Prefs;
 
 /**
- * Manages what lies behind Liquid Glass keys:
+ * Manages every surface that lies behind Liquid Glass keys:
  * <ul>
- *   <li>{@link #LIVE}: real iOS 26-style live translucent backdrop blur over the app behind Gboard</li>
- *   <li>The 5 high-resolution 1200x960 Panta-Morphe WebP artworks (Citrus, Waves, Night, Petals, Dusk)</li>
- *   <li>Unlimited user-imported photos stored privately in app files, with per-picture saved settings</li>
+ *   <li><b>Live Silk</b> ({@link #LIVE}): real live cross-window backdrop blur + sleek translucent
+ *       optical silk light folds that every key bends via Snell's law</li>
+ *   <li><b>6 curated Optical Silk backgrounds</b> ({@link #OBSIDIAN}, {@link #SILVER}, {@link #MONET},
+ *       {@link #AMBER}, {@link #AURORA}, {@link #CHAMPAGNE}): clean, minimal architectural light fields
+ *       engineered specifically to showcase crystal refraction without busy clipart</li>
+ *   <li><b>5 Panta-Morphe WebP artworks</b> ({@link #CITRUS}, {@link #WAVES}, {@link #NIGHT},
+ *       {@link #PETALS}, {@link #DUSK})</li>
+ *   <li><b>Unlimited custom user photos</b> ({@code own_*}) with per-picture saved tuning</li>
  * </ul>
  */
 public final class GlassPictures {
     private static final String TAG = "ColorOs17Glass";
 
-    /** iOS 26-style real live backdrop blur behind floating specular liquid glass keys. */
-    public static final String LIVE = "live";
+    public static final String LIVE = GlassFieldPresets.LIVE;
+    public static final String OBSIDIAN = GlassFieldPresets.OBSIDIAN;
+    public static final String SILVER = GlassFieldPresets.SILVER;
+    public static final String MONET = GlassFieldPresets.MONET;
+    public static final String AMBER = GlassFieldPresets.AMBER;
+    public static final String AURORA = GlassFieldPresets.AURORA;
+    public static final String CHAMPAGNE = GlassFieldPresets.CHAMPAGNE;
+
     public static final String CITRUS = "citrus";
     public static final String WAVES = "waves";
     public static final String NIGHT = "night";
     public static final String PETALS = "petals";
     public static final String DUSK = "dusk";
 
-    public static final String[] PRESETS = {LIVE, CITRUS, WAVES, NIGHT, PETALS, DUSK};
-    public static final String[] PRESET_NAMES = {"Live Glass", "Citrus", "Waves", "Night", "Petals", "Dusk"};
+    public static final String[] PRESETS = {
+            LIVE, OBSIDIAN, SILVER, MONET, AMBER, AURORA, CHAMPAGNE,
+            CITRUS, WAVES, NIGHT, PETALS, DUSK
+    };
+    public static final String[] PRESET_NAMES = {
+            "Live Silk", "Obsidian Silk", "Studio Silver", "Monet Silk",
+            "Amber Light", "Midnight Aurora", "Champagne",
+            "Citrus", "Waves", "Night", "Petals", "Dusk"
+    };
 
     public static final String OWN_PREFIX = "own_";
     private static final String KEPT_PREFIX = "glass_kept_";
@@ -61,7 +78,7 @@ public final class GlassPictures {
     private static final Map<String, int[]> ACCENT_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> INK_CACHE = new ConcurrentHashMap<>();
 
-    /** Keys saved per picture (so switching between Live Glass, Citrus, Night, and user photos keeps each look). */
+    /** Keys saved per picture so switching presets preserves each background's custom tuning. */
     private static final String[] PER_PICTURE_INT_KEYS = {
             ColorOs17Prefs.KEY_GLASS_KIND,
             ColorOs17Prefs.KEY_GLASS_ZOOM,
@@ -107,6 +124,14 @@ public final class GlassPictures {
         return LIVE.equals(picture);
     }
 
+    public static boolean isField(String picture) {
+        return GlassFieldPresets.isField(picture);
+    }
+
+    public static boolean isThemeAware(String picture) {
+        return GlassFieldPresets.isThemeAware(picture);
+    }
+
     public static boolean isOwn(String picture) {
         return picture != null && picture.startsWith(OWN_PREFIX);
     }
@@ -115,9 +140,31 @@ public final class GlassPictures {
         return new File(context.getFilesDir(), "coloros17_" + id + ".jpg");
     }
 
+    /** Reads Android 12+ Material You system accents (accent1, accent3) with refined fallbacks. */
+    public static int[] readMonetPair(Context context) {
+        int a1 = 0xFF4F6BD8;
+        int a3 = 0xFF8C5FD0;
+        if (context != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                a1 = context.getColor(android.R.color.system_accent1_500);
+                a3 = context.getColor(android.R.color.system_accent3_500);
+            } catch (Throwable ignored) {
+            }
+        }
+        return new int[]{boostSaturation(a1), boostSaturation(a3)};
+    }
+
+    private static int boostSaturation(int color) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(color | 0xFF000000, hsv);
+        if (hsv[1] > 0.04f) hsv[1] = Math.max(0.45f, hsv[1]);
+        hsv[2] = Math.max(0.72f, hsv[2]);
+        return Color.HSVToColor(hsv);
+    }
+
     /** Migrates any single legacy v1.6.0 photo file into the multi-photo gallery. */
     private static void migrateLegacyPhotoIfNeeded(Context context, SharedPreferences prefs) {
-        if (prefs == null) return;
+        if (prefs == null || context == null) return;
         File legacy = new File(context.getFilesDir(), "coloros17_glass_photo.jpg");
         if (!legacy.isFile()) return;
         String id = OWN_PREFIX + "legacy";
@@ -132,7 +179,7 @@ public final class GlassPictures {
 
     private static List<String> readOwnList(Context context, SharedPreferences prefs) {
         List<String> out = new ArrayList<>();
-        if (prefs == null) return out;
+        if (prefs == null || context == null) return out;
         String raw = prefs.getString(ColorOs17Prefs.KEY_GLASS_OWNS, "");
         if (raw == null || raw.isEmpty()) return out;
         for (String item : raw.split(",")) {
@@ -150,7 +197,7 @@ public final class GlassPictures {
         return readOwnList(context, prefs);
     }
 
-    /** All selectable pictures in display order: Live Glass, 5 Panta presets, then custom photos. */
+    /** All selectable backgrounds in display order: Silk presets, Panta artworks, custom photos. */
     public static List<String> allPictures(Context context) {
         List<String> all = new ArrayList<>(Arrays.asList(PRESETS));
         all.addAll(owns(context));
@@ -172,11 +219,9 @@ public final class GlassPictures {
         migrateLegacyPhotoIfNeeded(context, prefs);
         String id = prefs.getString(ColorOs17Prefs.KEY_GLASS_PICTURE_ID, null);
         if (id != null && !id.isEmpty()) {
-            if (isLive(id)) return LIVE;
             for (String preset : PRESETS) if (preset.equals(id)) return id;
-            if (isOwn(id) && ownFile(context, id).isFile()) return id;
+            if (isOwn(id) && context != null && ownFile(context, id).isFile()) return id;
         }
-        // Migrate from v1.6.0 integer preference if present
         if (prefs.contains(ColorOs17Prefs.KEY_GLASS_PICTURE)) {
             int legacy = prefs.getInt(ColorOs17Prefs.KEY_GLASS_PICTURE, -1);
             if (legacy == 100) {
@@ -189,7 +234,7 @@ public final class GlassPictures {
 
     /**
      * Switches to {@code nextPicture}, preserving the current picture's sliders and restoring
-     * {@code nextPicture}'s saved sliders if it was tuned before (Panta's Glass.change).
+     * {@code nextPicture}'s saved sliders if it was tuned before.
      */
     public static void switchPicture(Context context, String nextPicture) {
         SharedPreferences prefs = ColorOs17Prefs.prefs(context);
@@ -323,9 +368,19 @@ public final class GlassPictures {
         }
     }
 
-    /** Loads a preset WebP asset or user photo bounded to {@code maxSide}. Returns null for Live Glass. */
+    /** Renders a procedural Optical Silk preset at the requested size. */
+    public static Bitmap renderFieldBitmap(Context context, String picture, boolean darkTheme,
+                                           int w, int h, float pitchPx,
+                                           float zoom, float panX, float panY, float dim) {
+        int[] monet = readMonetPair(context);
+        GlassFieldPresets.Spec spec = GlassFieldPresets.resolve(picture, darkTheme, monet[0], monet[1]);
+        int[] px = GlassFieldPresets.renderPixels(w, h, pitchPx, spec, zoom, panX, panY, dim);
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+    }
+
+    /** Loads a preset WebP asset or user photo bounded to {@code maxSide}. Returns null for procedural fields. */
     public static Bitmap load(Context context, String picture, int maxSide) {
-        if (context == null || picture == null || isLive(picture)) return null;
+        if (context == null || picture == null || isField(picture)) return null;
         if (maxSide <= 420) {
             Bitmap cached = THUMB_CACHE.get(picture);
             if (cached != null && !cached.isRecycled()) return cached;
@@ -362,10 +417,11 @@ public final class GlassPictures {
         }
     }
 
-    /** Three harmonious vivid accents extracted from {@code picture}. */
-    public static int[] proposeAccents(Context context, String picture, float dim) {
-        if (isLive(picture)) {
-            return new int[]{GlassTone.ACCENT_COLORS[4], GlassTone.ACCENT_COLORS[5], GlassTone.ACCENT_COLORS[3]};
+    /** Three harmonious vivid accents for {@code picture}. */
+    public static int[] proposeAccents(Context context, String picture, float dim, boolean darkTheme) {
+        if (isField(picture)) {
+            int[] monet = readMonetPair(context);
+            return GlassFieldPresets.resolve(picture, darkTheme, monet[0], monet[1]).accents;
         }
         String key = picture + "|" + Math.round(dim * 100);
         int[] cached = ACCENT_CACHE.get(key);
@@ -387,9 +443,17 @@ public final class GlassPictures {
         return out;
     }
 
-    /** True if white letters let the glass stay clearer on {@code picture}. */
-    public static boolean bestLightInk(Context context, String picture, float dim, boolean systemDark) {
-        if (isLive(picture)) return systemDark;
+    /** Overload kept for call sites that do not specify darkTheme explicitly. */
+    public static int[] proposeAccents(Context context, String picture, float dim) {
+        return proposeAccents(context, picture, dim, true);
+    }
+
+    /** True if white letters keep the glass clearer on {@code picture}. */
+    public static boolean bestLightInk(Context context, String picture, float dim, boolean darkTheme) {
+        if (isField(picture)) {
+            int[] monet = readMonetPair(context);
+            return GlassFieldPresets.resolve(picture, darkTheme, monet[0], monet[1]).lightInk;
+        }
         String key = picture + "|" + Math.round(dim * 100);
         Boolean cached = INK_CACHE.get(key);
         if (cached != null) return cached;
@@ -410,7 +474,18 @@ public final class GlassPictures {
         return light;
     }
 
-    /** Renders a Panta-style miniature Liquid Glass preview card for settings carousels. */
+    private static Bitmap getFieldThumb(Context context, String picture, boolean darkUi) {
+        int[] monet = readMonetPair(context);
+        String key = "field_" + picture + "_" + (darkUi ? "d" : "l")
+                + (MONET.equals(picture) ? ("_" + Integer.toHexString(monet[0]) + "_" + Integer.toHexString(monet[1])) : "");
+        Bitmap cached = THUMB_CACHE.get(key);
+        if (cached != null && !cached.isRecycled()) return cached;
+        Bitmap bmp = renderFieldBitmap(context, picture, darkUi, 192, 136, 22f, 1f, 0.5f, 0.5f, 0f);
+        THUMB_CACHE.put(key, bmp);
+        return bmp;
+    }
+
+    /** Renders a Panta-style miniature Liquid Glass preview card for the Settings carousel. */
     public static void drawCard(
             Canvas c,
             Context context,
@@ -426,29 +501,22 @@ public final class GlassPictures {
         float round = 14f * density;
         if (selected) r.inset(2.5f * density, 2.5f * density);
 
-        if (isLive(picture)) {
-            int[] bg = darkUi
-                    ? new int[]{0xFF1A2236, 0xFF283A5A, 0xFF141824}
-                    : new int[]{0xFFE8F1FC, 0xFFD2E4FA, 0xFFF2F6FC};
-            p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, bg, null, Shader.TileMode.CLAMP));
+        Bitmap bmp = isField(picture)
+                ? getFieldThumb(context, picture, darkUi)
+                : load(context, picture, 360);
+        if (bmp != null) {
+            BitmapShader shader = new BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            float s = Math.max(r.width() / bmp.getWidth(), r.height() / bmp.getHeight());
+            Matrix m = new Matrix();
+            m.setScale(s, s);
+            m.postTranslate(r.centerX() - bmp.getWidth() * s * 0.5f, r.centerY() - bmp.getHeight() * s * 0.5f);
+            shader.setLocalMatrix(m);
+            p.setShader(shader);
             c.drawRoundRect(r, round, round, p);
             p.setShader(null);
         } else {
-            Bitmap bmp = load(context, picture, 360);
-            if (bmp != null) {
-                BitmapShader shader = new BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                float s = Math.max(r.width() / bmp.getWidth(), r.height() / bmp.getHeight());
-                Matrix m = new Matrix();
-                m.setScale(s, s);
-                m.postTranslate(r.centerX() - bmp.getWidth() * s * 0.5f, r.centerY() - bmp.getHeight() * s * 0.5f);
-                shader.setLocalMatrix(m);
-                p.setShader(shader);
-                c.drawRoundRect(r, round, round, p);
-                p.setShader(null);
-            } else {
-                p.setColor(0xFF283044);
-                c.drawRoundRect(r, round, round, p);
-            }
+            p.setColor(0xFF1C2434);
+            c.drawRoundRect(r, round, round, p);
         }
 
         // Clip mini glass keys & bottom label inside the rounded card
@@ -457,7 +525,7 @@ public final class GlassPictures {
         c.save();
         c.clipPath(clip);
 
-        // 3 rows of mini liquid-glass keys
+        // 3 rows of ultra-clean translucent glass key pills
         float pad = 6f * density;
         float gap = 3f * density;
         float foot = 20f * density;
@@ -465,6 +533,7 @@ public final class GlassPictures {
         float kh = (r.height() - foot - pad - 2f * gap) / 3f;
         int cols = 6;
         float kw = (w - (cols - 1) * gap) / cols;
+        boolean cardLightSurface = !bestLightInk(context, picture, 0f, darkUi);
         for (int row = 0; row < 3; row++) {
             float y = r.top + pad + row * (kh + gap);
             for (int col = 0; col < cols; col++) {
@@ -472,24 +541,24 @@ public final class GlassPictures {
                 RectF k = new RectF(x, y, x + kw, y + kh);
                 float kr = Math.min(kw, kh) * 0.34f;
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(isLive(picture) && !darkUi ? 0x80FFFFFF : 0x42FFFFFF);
+                p.setColor(cardLightSurface ? 0x48FFFFFF : 0x26FFFFFF);
                 c.drawRoundRect(k, kr, kr, p);
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(Math.max(1f, 0.9f * density));
-                p.setColor(0xB8FFFFFF);
-                k.inset(0.5f * density, 0.5f * density);
+                p.setStrokeWidth(Math.max(1f, 0.75f * density));
+                p.setColor(cardLightSurface ? 0xCCFFFFFF : 0x80FFFFFF);
+                k.inset(0.4f * density, 0.4f * density);
                 c.drawRoundRect(k, kr, kr, p);
             }
         }
 
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0x9E000000);
+        p.setColor(0xA8000000);
         c.drawRect(r.left, r.bottom - 19f * density, r.right, r.bottom, p);
         c.restore();
 
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFFFFFFF);
-        p.setTextSize(11f * density);
+        p.setTextSize(10.5f * density);
         p.setTextAlign(Paint.Align.CENTER);
         c.drawText(selected ? label + " ✓" : label, r.centerX(), r.bottom - 5.5f * density, p);
 
