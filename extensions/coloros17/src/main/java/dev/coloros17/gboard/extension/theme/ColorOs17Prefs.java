@@ -2,6 +2,7 @@ package dev.coloros17.gboard.extension.theme;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.UserManager;
@@ -10,6 +11,7 @@ import android.provider.Settings;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import dev.coloros17.gboard.extension.glass.GlassPictures;
+import dev.coloros17.gboard.extension.glass.GlassTone;
 import dev.coloros17.gboard.extension.glass.LiquidGlass;
 
 /**
@@ -47,24 +49,82 @@ public final class ColorOs17Prefs {
     public static final int UI_COLOROS = 1;
     public static final int UI_GLASS = 2;
 
-    /** Letters on the glass. */
+    /** Liquid Glass material presets (matching Panta-Morphe's Clear / Hybrid / Frosted). */
+    public static final int GLASS_KIND_CLEAR = 0;
+    public static final int GLASS_KIND_HYBRID = 1;
+    public static final int GLASS_KIND_FROSTED = 2;
+
+    /** Letters & glass tint mode on Liquid Glass. */
     public static final int INK_AUTO = 0;
     public static final int INK_WHITE = 1;
     public static final int INK_BLACK = 2;
+    public static final int INK_CUSTOM = 3;
 
     public static final String KEY_UI_STYLE = "ui_style";
-    public static final String KEY_GLASS_PICTURE = "glass_picture";
+    public static final String KEY_GLASS_PICTURE = "glass_picture"; // legacy v1.6.0 int key
+    public static final String KEY_GLASS_PICTURE_ID = "glass_picture_id";
+    public static final String KEY_GLASS_OWNS = "glass_owns";
+    public static final String KEY_GLASS_KIND = "glass_kind";
+    public static final String KEY_GLASS_ZOOM = "glass_zoom_pct";
+    public static final String KEY_GLASS_X = "glass_x_pct";
+    public static final String KEY_GLASS_Y = "glass_y_pct";
+    public static final String KEY_GLASS_DIM = "glass_dim_pct";
     public static final String KEY_GLASS_BEND = "glass_bend_pct";
-    public static final String KEY_GLASS_FROST = "glass_frost_pct";
+    public static final String KEY_GLASS_RIM = "glass_rim_pct";
+    public static final String KEY_GLASS_BLUR = "glass_blur_pct";
+    public static final String KEY_GLASS_FRINGE = "glass_fringe_pct";
+    public static final String KEY_GLASS_FROST = "glass_frost_pct"; // milk opacity %
+    public static final String KEY_GLASS_VIBRANCY = "glass_vibrancy_pct";
+    public static final String KEY_GLASS_MAGNIFY = "glass_magnify_pct";
     public static final String KEY_GLASS_SHINE = "glass_shine_pct";
+    public static final String KEY_GLASS_GLOW = "glass_glow_pct";
+    public static final String KEY_GLASS_PULL = "glass_pull_pct";
+    public static final String KEY_GLASS_TOP_MIST = "glass_top_mist";
+    public static final String KEY_GLASS_TOP_FADE = "glass_top_fade";
+    public static final String KEY_GLASS_LOW_MIST = "glass_low_mist";
+    public static final String KEY_GLASS_LOW_FADE = "glass_low_fade";
+    public static final String KEY_GLASS_POP_MIST = "glass_pop_mist";
+    public static final String KEY_GLASS_POP_BLUR = "glass_pop_blur";
     public static final String KEY_GLASS_INK = "glass_ink";
+    public static final String KEY_GLASS_LETTER = "glass_letter_idx";
+    public static final String KEY_GLASS_TONE = "glass_tone_signed";
+    public static final String KEY_GLASS_ACCENT_COLOR = "glass_accent_color";
+    public static final String KEY_GLASS_LIVE_BLUR = "glass_live_blur_px";
+    public static final String KEY_GLASS_LIVE_TINT = "glass_live_tint_pct";
+    public static final String KEY_GLASS_LIVE_THEME = "glass_live_theme";
     public static final String KEY_GLASS_PHOTO_STAMP = "glass_photo_stamp";
     public static final String KEY_GLASS_PHOTO_LIGHT_INK = "glass_photo_light_ink";
     public static final String KEY_GLASS_PHOTO_ACCENT = "glass_photo_accent";
     public static final String KEY_KEYS_ADJUSTED = "key_defaults_applied";
+
+    // Panta-Morphe optical defaults per glass kind: {Clear, Hybrid, Frosted}
+    public static final int[] DEFAULT_GLASS_BEND_BY_KIND = {100, 70, 45};
+    public static final int[] DEFAULT_GLASS_RIM_BY_KIND = {100, 100, 80};
+    public static final int[] DEFAULT_GLASS_BLUR_BY_KIND = {6, 30, 70};
+    public static final int[] DEFAULT_GLASS_FRINGE_BY_KIND = {25, 12, 0};
+    public static final int[] DEFAULT_GLASS_FROST_BY_KIND = {6, 24, 42};
+    public static final int[] DEFAULT_GLASS_VIBRANCY_BY_KIND = {114, 112, 108};
+    public static final int[] DEFAULT_GLASS_MAGNIFY_BY_KIND = {5, 5, 3};
+
+    public static final int DEFAULT_GLASS_ZOOM = 100;
+    public static final int DEFAULT_GLASS_POS = 50;
+    public static final int DEFAULT_GLASS_DIM = 0;
     public static final int DEFAULT_GLASS_BEND = 100;
-    public static final int DEFAULT_GLASS_FROST = 8;
+    public static final int DEFAULT_GLASS_FROST = 6;
     public static final int DEFAULT_GLASS_SHINE = 100;
+    public static final int DEFAULT_GLASS_GLOW = 100;
+    public static final int DEFAULT_GLASS_PULL = 100;
+    public static final int DEFAULT_GLASS_TOP_MIST = 14;
+    public static final int DEFAULT_GLASS_TOP_FADE = 34;
+    public static final int DEFAULT_GLASS_LOW_MIST = 14;
+    public static final int DEFAULT_GLASS_LOW_FADE = 34;
+    public static final int DEFAULT_GLASS_POP_MIST = 20;
+    public static final int DEFAULT_GLASS_POP_BLUR = 8;
+    public static final int DEFAULT_GLASS_LIVE_BLUR = 64;
+    public static final int DEFAULT_GLASS_LIVE_TINT = 22;
+
+    /** Sentinel in {@link #KEY_GLASS_ACCENT_COLOR}: Enter matches plain glass keys. */
+    public static final int GLASS_ACCENT_MATCH_KEYS = -1;
 
     /** Before {@link #KEY_UI_STYLE} there was only an on/off switch under this name. */
     public static final String KEY_ENABLED = "enabled";
@@ -138,9 +198,22 @@ public final class ColorOs17Prefs {
         return VERSION.get();
     }
 
+    private static volatile Runnable onChangedListener;
+
+    public static void setOnChangedListener(Runnable listener) {
+        onChangedListener = listener;
+    }
+
     public static void notifyChanged() {
         VERSION.incrementAndGet();
         cachedConfig = null;
+        Runnable listener = onChangedListener;
+        if (listener != null) {
+            try {
+                listener.run();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     public static SharedPreferences prefs(Context context) {
@@ -165,10 +238,28 @@ public final class ColorOs17Prefs {
         if (sp == null) {
             return Config.DEFAULTS;
         }
-        Config loaded = Config.from(sp, currentVersion);
+        Config loaded = Config.from(context, sp, currentVersion);
         cachedConfig = loaded;
         cachedVersion = currentVersion;
         return loaded;
+    }
+
+    /** Switches the active Liquid Glass material preset (Clear / Hybrid / Frosted) and loads its optical defaults. */
+    public static void applyGlassKindPreset(Context context, int kind) {
+        SharedPreferences sp = prefs(context);
+        if (sp == null) return;
+        int k = Math.max(GLASS_KIND_CLEAR, Math.min(GLASS_KIND_FROSTED, kind));
+        sp.edit()
+                .putInt(KEY_GLASS_KIND, k)
+                .remove(KEY_GLASS_BEND)
+                .remove(KEY_GLASS_RIM)
+                .remove(KEY_GLASS_BLUR)
+                .remove(KEY_GLASS_FRINGE)
+                .remove(KEY_GLASS_FROST)
+                .remove(KEY_GLASS_VIBRANCY)
+                .remove(KEY_GLASS_MAGNIFY)
+                .apply();
+        notifyChanged();
     }
 
     public static int uiStyle(SharedPreferences sp) {
@@ -363,7 +454,7 @@ public final class ColorOs17Prefs {
             this.glassAccent = glassAccent;
         }
 
-        public static Config from(SharedPreferences sp, int version) {
+        public static Config from(Context context, SharedPreferences sp, int version) {
             int resolvedPopupMode;
             if (sp.contains(KEY_POPUP_MODE)) {
                 int raw = sp.getInt(KEY_POPUP_MODE, POPUP_GLASS);
@@ -376,18 +467,95 @@ public final class ColorOs17Prefs {
             int tier = clamp(sp.getInt(KEY_VISUAL_TIER, TIER_FULL), TIER_FULL, TIER_SOLID);
             int theme = clamp(sp.getInt(KEY_THEME_MODE, THEME_AUTO), THEME_AUTO, THEME_LIGHT);
             int accent = DEFAULT_CUSTOM_ENTER_COLOR;
+            int enterMode = clamp(sp.getInt(KEY_ENTER_ACCENT_MODE, liquid ? ACCENT_MONET : ACCENT_COUI_BLUE),
+                    ACCENT_MONET, ACCENT_MATCH_KEYS);
             LiquidGlass.Look glass = null;
             if (liquid) {
-                int picture = GlassPictures.resolve(sp, sp.getInt(KEY_GLASS_PICTURE, GlassPictures.AURORA));
-                int ink = sp.getInt(KEY_GLASS_INK, INK_AUTO);
-                boolean lightInk = ink == INK_AUTO ? GlassPictures.lightInk(sp, picture) : ink == INK_WHITE;
-                accent = GlassPictures.accent(sp, picture) | 0xFF000000;
-                // The letters follow the picture, not the phone's dark mode.
+                String picture = GlassPictures.resolve(context, sp);
+                boolean live = GlassPictures.isLive(picture);
+                int kind = clamp(sp.getInt(KEY_GLASS_KIND, GLASS_KIND_CLEAR), GLASS_KIND_CLEAR, GLASS_KIND_FROSTED);
+                int zoomPct = clamp(sp.getInt(KEY_GLASS_ZOOM, DEFAULT_GLASS_ZOOM), 100, 300);
+                int panXPct = clamp(sp.getInt(KEY_GLASS_X, DEFAULT_GLASS_POS), 0, 100);
+                int panYPct = clamp(sp.getInt(KEY_GLASS_Y, DEFAULT_GLASS_POS), 0, 100);
+                int dimPct = clamp(sp.getInt(KEY_GLASS_DIM, DEFAULT_GLASS_DIM), 0, 80);
+                float dim = dimPct / 100f;
+
+                boolean systemDark = true;
+                if (context != null) {
+                    try {
+                        systemDark = (context.getResources().getConfiguration().uiMode
+                                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+                    } catch (Throwable ignored) {
+                    }
+                }
+                int liveTheme = clamp(sp.getInt(KEY_GLASS_LIVE_THEME, THEME_AUTO), THEME_AUTO, THEME_LIGHT);
+                boolean liveDark = liveTheme == THEME_AUTO ? systemDark : (liveTheme == THEME_DARK);
+
+                int inkMode = clamp(sp.getInt(KEY_GLASS_INK, INK_AUTO), INK_AUTO, INK_CUSTOM);
+                int letterColor;
+                boolean lightInk;
+                if (inkMode == INK_CUSTOM) {
+                    int idx = clamp(sp.getInt(KEY_GLASS_LETTER, 1), 0, GlassTone.LETTER_INKS.length - 1);
+                    letterColor = GlassTone.LETTER_INKS[idx];
+                    lightInk = GlassTone.isLight(letterColor);
+                } else if (inkMode == INK_WHITE) {
+                    letterColor = GlassTone.LETTER_INKS[1];
+                    lightInk = true;
+                } else if (inkMode == INK_BLACK) {
+                    letterColor = GlassTone.LETTER_INKS[0];
+                    lightInk = false;
+                } else {
+                    lightInk = live ? liveDark : GlassPictures.bestLightInk(context, picture, dim, systemDark);
+                    letterColor = lightInk ? GlassTone.LETTER_INKS[1] : GlassTone.LETTER_INKS[0];
+                }
                 theme = lightInk ? THEME_DARK : THEME_LIGHT;
-                glass = new LiquidGlass.Look(picture, sp.getInt(KEY_GLASS_PHOTO_STAMP, 0), lightInk,
-                        clamp(sp.getInt(KEY_GLASS_BEND, DEFAULT_GLASS_BEND), 0, 200) / 100f,
-                        clamp(sp.getInt(KEY_GLASS_FROST, DEFAULT_GLASS_FROST), 0, 100) / 100f,
-                        clamp(sp.getInt(KEY_GLASS_SHINE, DEFAULT_GLASS_SHINE), 0, 200) / 100f, tier);
+
+                int storedGlassAccent = sp.getInt(KEY_GLASS_ACCENT_COLOR, 0);
+                if (storedGlassAccent == GLASS_ACCENT_MATCH_KEYS) {
+                    enterMode = ACCENT_MATCH_KEYS;
+                    accent = GlassPictures.proposeAccents(context, picture, dim)[0] | 0xFF000000;
+                } else if (storedGlassAccent != 0) {
+                    enterMode = ACCENT_MONET;
+                    accent = storedGlassAccent | 0xFF000000;
+                } else {
+                    enterMode = ACCENT_MONET;
+                    accent = live
+                            ? (HctColorUtil.enhanceColorOsAccent(HctColorUtil.readSystemMonetAccent(context, lightInk), lightInk) | 0xFF000000)
+                            : (GlassPictures.proposeAccents(context, picture, dim)[0] | 0xFF000000);
+                }
+
+                glass = new LiquidGlass.Look(
+                        picture,
+                        sp.getInt(KEY_GLASS_PHOTO_STAMP, 0),
+                        live,
+                        kind,
+                        inkMode,
+                        letterColor,
+                        lightInk,
+                        clamp(sp.getInt(KEY_GLASS_TONE, 0), -100, 100) / 100f,
+                        zoomPct / 100f,
+                        panXPct / 100f,
+                        panYPct / 100f,
+                        dim,
+                        clamp(sp.getInt(KEY_GLASS_BEND, DEFAULT_GLASS_BEND_BY_KIND[kind]), 0, 200) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_RIM, DEFAULT_GLASS_RIM_BY_KIND[kind]), 30, 200) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_BLUR, DEFAULT_GLASS_BLUR_BY_KIND[kind]), 0, 100) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_FRINGE, DEFAULT_GLASS_FRINGE_BY_KIND[kind]), 0, 100) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_FROST, DEFAULT_GLASS_FROST_BY_KIND[kind]), 0, 80) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_VIBRANCY, DEFAULT_GLASS_VIBRANCY_BY_KIND[kind]), 50, 180) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_MAGNIFY, DEFAULT_GLASS_MAGNIFY_BY_KIND[kind]), 0, 15) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_SHINE, DEFAULT_GLASS_SHINE), 0, 200) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_GLOW, DEFAULT_GLASS_GLOW), 0, 200) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_PULL, DEFAULT_GLASS_PULL), 0, 200) / 100f,
+                        clamp(sp.getInt(KEY_GLASS_TOP_MIST, DEFAULT_GLASS_TOP_MIST), 0, 28),
+                        clamp(sp.getInt(KEY_GLASS_TOP_FADE, DEFAULT_GLASS_TOP_FADE), 0, 90),
+                        clamp(sp.getInt(KEY_GLASS_LOW_MIST, DEFAULT_GLASS_LOW_MIST), 0, 28),
+                        clamp(sp.getInt(KEY_GLASS_LOW_FADE, DEFAULT_GLASS_LOW_FADE), 0, 90),
+                        clamp(sp.getInt(KEY_GLASS_POP_MIST, DEFAULT_GLASS_POP_MIST), 0, 28),
+                        clamp(sp.getInt(KEY_GLASS_POP_BLUR, DEFAULT_GLASS_POP_BLUR), 0, 28),
+                        clamp(sp.getInt(KEY_GLASS_LIVE_BLUR, DEFAULT_GLASS_LIVE_BLUR), 0, 96),
+                        clamp(sp.getInt(KEY_GLASS_LIVE_TINT, DEFAULT_GLASS_LIVE_TINT), 0, 80) / 100f,
+                        tier);
             }
             return new Config(
                     version,
@@ -398,12 +566,12 @@ public final class ColorOs17Prefs {
                     clampAutoOrRange(sp.getInt(KEY_PANEL_OPACITY, DEFAULT_PANEL_OPACITY_AUTO), 15, 95),
                     clampAutoOrRange(sp.getInt(KEY_KEY_OPACITY, DEFAULT_KEY_OPACITY_AUTO), 8, 95),
                     clamp(sp.getInt(KEY_PANEL_CORNER_DP, DEFAULT_PANEL_CORNER_DP), 0, 36),
-                    clamp(sp.getInt(KEY_KEY_CORNER_DP, DEFAULT_KEY_CORNER_DP), 4, 18),
+                    clamp(sp.getInt(KEY_KEY_CORNER_DP, DEFAULT_KEY_CORNER_DP), 4, 24),
                     sp.getBoolean(KEY_CONTOUR_ENABLED, true),
                     clamp(sp.getInt(KEY_CONTOUR_INTENSITY, DEFAULT_CONTOUR_INTENSITY), 0, 100),
                     sp.getBoolean(KEY_PANEL_TOP_GLOW, true),
                     sp.getBoolean(KEY_KEY_CONTOUR, true),
-                    clamp(sp.getInt(KEY_ENTER_ACCENT_MODE, liquid ? ACCENT_MONET : ACCENT_COUI_BLUE), ACCENT_MONET, ACCENT_MATCH_KEYS),
+                    enterMode,
                     sp.getInt(KEY_ENTER_CUSTOM_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
                     clamp(sp.getInt(KEY_RAMBLER_MODE, liquid ? BAR_ENTER : BAR_BLUE), BAR_BLUE, BAR_CUSTOM),
                     sp.getInt(KEY_RAMBLER_COLOR, DEFAULT_CUSTOM_ENTER_COLOR) | 0xFF000000,
@@ -436,8 +604,14 @@ public final class ColorOs17Prefs {
         /** The glass as it may be drawn now: plain while the phone saves power. */
         public LiquidGlass.Look effectiveGlass(Context context) {
             int tier = effectiveTier(context);
-            return glass == null || tier == glass.tier() ? glass : new LiquidGlass.Look(glass.picture(),
-                    glass.photoStamp(), glass.lightInk(), glass.bend(), glass.frost(), glass.shine(), tier);
+            return glass == null || tier == glass.tier() ? glass : new LiquidGlass.Look(
+                    glass.picture(), glass.photoStamp(), glass.live(), glass.kind(), glass.inkMode(),
+                    glass.letterColor(), glass.lightInk(), glass.glassTone(),
+                    glass.zoom(), glass.panX(), glass.panY(), glass.dim(),
+                    glass.bend(), glass.rim(), glass.blur(), glass.fringe(), glass.milk(),
+                    glass.vibrancy(), glass.magnify(), glass.shine(), glass.glow(), glass.pull(),
+                    glass.topMist(), glass.topFade(), glass.lowMist(), glass.lowFade(),
+                    glass.popMist(), glass.popBlur(), glass.liveBlurPx(), glass.liveTint(), tier);
         }
 
         public int effectiveTier(Context context) {

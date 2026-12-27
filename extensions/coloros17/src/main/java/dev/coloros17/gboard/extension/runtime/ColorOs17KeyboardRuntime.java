@@ -478,6 +478,25 @@ public final class ColorOs17KeyboardRuntime {
         return false;
     }
 
+    /** Forces an already-visible keyboard to re-read settings and redraw on the next frame. */
+    public static void invalidateActive() {
+        SessionState state = activeSessionRef != null ? activeSessionRef.get() : null;
+        if (state == null || state.hiding) return;
+        View inputView = state.observedInputView;
+        if (inputView == null || !inputView.isAttachedToWindow()) return;
+        inputView.post(() -> {
+            try {
+                if (!inputView.isAttachedToWindow() || state.hiding) return;
+                state.structureDirty = true;
+                state.appliedConfigVersion = -1;
+                View root = state.keyboardRoot != null ? state.keyboardRoot.get() : null;
+                if (root != null) root.invalidate();
+                inputView.invalidate();
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
     private static SessionState getOrCreateSession(View inputView) {
         SessionState state = SESSIONS.get(inputView);
         if (state == null) {
@@ -489,6 +508,7 @@ public final class ColorOs17KeyboardRuntime {
     }
 
     private static void installObservers(View inputView, SessionState state) {
+        ColorOs17Prefs.setOnChangedListener(ColorOs17KeyboardRuntime::invalidateActive);
         ViewTreeObserver vto = inputView.getViewTreeObserver();
         if (state.vto != vto) {
             detachPreDraw(state);

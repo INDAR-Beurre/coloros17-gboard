@@ -226,8 +226,8 @@ public final class ColorOs17PopupRuntime {
             if (tf != null && tv.getTypeface() != tf) {
                 tv.setTypeface(tf);
             }
-            // Crisp monochrome glyph (pure white in dark mode, deep charcoal ink in light mode)
-            tv.setTextColor(palette.dark ? 0xF5FFFFFF : 0xE6000000);
+            // Crisp glyph (honors custom Liquid Glass letter color, or monochrome in ColorOS 17)
+            tv.setTextColor(palette.liquid ? palette.primaryText : (palette.dark ? 0xF5FFFFFF : 0xE6000000));
         }
 
         if (view instanceof ViewGroup group) {

@@ -86,4 +86,18 @@ class ColorOs17SettingsResourcePatchTest {
             (activities.item(0) as Element).getAttributeNS("http://schemas.android.com/apk/res/android", "name"),
         )
     }
+
+    @Test
+    fun `bundles all five Panta liquid glass WebP artworks on classpath`() {
+        val artworks = listOf("citrus", "waves", "night", "petals", "dusk")
+        for (name in artworks) {
+            val stream = javaClass.classLoader?.getResourceAsStream("liquid-glass/$name.webp")
+            assertTrue("Missing liquid-glass/$name.webp resource", stream != null)
+            val header = ByteArray(12)
+            val read = stream!!.use { it.read(header) }
+            assertEquals("Short WebP header for $name", 12, read)
+            assertEquals("RIFF", String(header, 0, 4))
+            assertEquals("WEBP", String(header, 8, 4))
+        }
+    }
 }

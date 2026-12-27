@@ -62,4 +62,76 @@ public class GlassToneTest {
         assertTrue(center < 255 && center > 0);
         assertTrue(neighbor > 0);
     }
+
+    @Test
+    public void milkForStaysMinimalOverCleanBackgroundAndRaisesOverLowContrast() {
+        int[] dark = new int[48 * 40];
+        Arrays.fill(dark, 0xFF10121A);
+        // White ink on dark background already passes WCAG: milk stays at least (0.06f)
+        assertEquals(0.06f, GlassTone.milkFor(dark, 48, 40, 4, 4, 20, 20, 0xFFFFFFFF, 0.06f), 0.001f);
+
+        int[] bright = new int[48 * 40];
+        Arrays.fill(bright, 0xFFFFFFFF);
+        // White ink on white background must raise milk significantly so contrast >= READABLE
+        float needed = GlassTone.milkFor(bright, 48, 40, 4, 4, 20, 20, 0xFFFFFFFF, 0.06f);
+        assertTrue("Expected high milk over bright backdrop, got " + needed, needed >= 0.5f);
+        assertTrue(GlassTone.contrast(0xFFFFFFFF, GlassTone.mix(0xFFFFFFFF, GlassTone.milkColor(true), needed))
+                >= GlassTone.READABLE);
+    }
+
+    @Test
+    public void milkForLongChecksWorstSegmentAcrossWideKeys() {
+        int[] split = new int[60 * 20];
+        for (int y = 0; y < 20; y++) {
+            for (int x = 0; x < 60; x++) {
+                split[y * 60 + x] = x < 40 ? 0xFF10121A : 0xFFFFFFFF;
+            }
+        }
+        float wideMilk = GlassTone.milkForLong(split, 60, 20, 0, 0, 60, 20, 0xFFFFFFFF, 0.06f);
+        assertTrue("Spacebar milk must protect the bright segment, got " + wideMilk, wideMilk >= 0.5f);
+    }
+
+    @Test
+    public void wantsLightInkForGlassChoosesClearerInk() {
+        int[] dark = new int[48 * 40];
+        Arrays.fill(dark, 0xFF121824);
+        assertTrue(GlassTone.wantsLightInkForGlass(dark, 48, 40));
+
+        int[] light = new int[48 * 40];
+        Arrays.fill(light, 0xFFF2F5FA);
+        assertFalse(GlassTone.wantsLightInkForGlass(light, 48, 40));
+    }
+
+    @Test
+    public void proposeAccentsProducesThreeDistinctVividColors() {
+        int[] multi = new int[60];
+        for (int i = 0; i < 20; i++) multi[i] = 0xFFFF6A00; // orange
+        for (int i = 20; i < 40; i++) multi[i] = 0xFF0099FF; // blue
+        for (int i = 40; i < 60; i++) multi[i] = 0xFF22CC55; // green
+        int[] picks = GlassTone.proposeAccents(multi);
+        assertEquals(3, picks.length);
+        assertNotEquals(picks[0], picks[1]);
+        assertNotEquals(picks[1], picks[2]);
+        assertNotEquals(picks[0], picks[2]);
+    }
+
+    @Test
+    public void mirrorReflectsOutOfBoundsCoordinates() {
+        assertEquals(0, GlassTone.mirror(0, 10));
+        assertEquals(9, GlassTone.mirror(9, 10));
+        assertEquals(0, GlassTone.mirror(-1, 10));
+        assertEquals(1, GlassTone.mirror(-2, 10));
+        assertEquals(9, GlassTone.mirror(10, 10));
+        assertEquals(8, GlassTone.mirror(11, 10));
+    }
+
+    @Test
+    public void tintMapProducesPerTileReadableVeil() {
+        int[] white = new int[32 * 32];
+        Arrays.fill(white, 0xFFFFFFFF);
+        int[] veil = GlassTone.tintMap(white, 32, 32, 0xFFFFFFFF);
+        assertEquals(32 * 32, veil.length);
+        int alpha = (veil[16 * 32 + 16] >>> 24) & 255;
+        assertTrue("White ink over white ground needs protective mist veil, got alpha=" + alpha, alpha >= 120);
+    }
 }

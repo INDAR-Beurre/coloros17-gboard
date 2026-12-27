@@ -2,9 +2,33 @@ package dev.coloros17.gboard.patches
 
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourcePatch
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
+
+private val LIQUID_GLASS_WALLPAPERS = listOf("citrus", "waves", "night", "petals", "dusk")
+
+/**
+ * Bundles the five GPL-3.0 Liquid Glass preset wallpapers (from Panta-Morphe) as APK assets under
+ * assets/coloros17/glass/<name>.webp so the AGSL refraction shader bends razor-sharp 1200x960 artwork.
+ */
+internal val liquidGlassAssetsPatch = resourcePatch(
+    description = "Bundles the Liquid Glass preset wallpapers into Gboard assets.",
+) {
+    compatibleWith(Constants.COMPATIBILITY_GBOARD)
+
+    finalize {
+        val loader = object {}.javaClass.classLoader
+        for (name in LIQUID_GLASS_WALLPAPERS) {
+            val target = this["assets/coloros17/glass/$name.webp", false]
+            target.parentFile?.mkdirs()
+            checkNotNull(loader.getResourceAsStream("liquid-glass/$name.webp")) {
+                "Missing liquid-glass/$name.webp in patch resources."
+            }.use { input -> target.outputStream().use { input.copyTo(it) } }
+        }
+    }
+}
 
 private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 private const val SETTINGS_ACTIVITY_CLASS =
@@ -30,6 +54,8 @@ internal val colorOs17SettingsResourcePatch = patch(
     description = "Registers the unified UI & Patches Settings screen inside Gboard Settings.",
 ) {
     compatibleWith(Constants.COMPATIBILITY_GBOARD)
+
+    dependsOn(liquidGlassAssetsPatch)
 
     execute {
         applySettingsInjection()

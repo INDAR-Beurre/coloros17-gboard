@@ -9,15 +9,16 @@ import android.view.View;
 
 import java.lang.ref.WeakReference;
 
-/** The picture behind the glass keys, or the strip of it behind the system's buttons. */
+/** The picture behind Liquid Glass keys, with AGSL top/bottom mist fading for toolbar, nav bar, and sub-pages. */
 public final class GlassGroundDrawable extends Drawable {
-    /** Everything on the page lies on the ground itself, as emoji and clipboard pages do. */
+    /** Everything on the page lies on the misted ground itself (emoji, clipboard, toolbox pages). */
     public static final float WHOLE = Float.MAX_VALUE;
 
     private final WeakReference<View> host;
     private final float density;
     private final RectF area = new RectF();
     private float calmTo;
+    private float footFrom;
     private int fallback;
     private int version = -1;
 
@@ -26,9 +27,15 @@ public final class GlassGroundDrawable extends Drawable {
         this.density = density;
     }
 
-    public void update(float calmTo, int fallback, int version) {
-        if (Math.abs(this.calmTo - calmTo) < .5f && this.fallback == fallback && this.version == version) return;
+    public void update(float calmTo, float footFrom, int fallback, int version) {
+        if (Math.abs(this.calmTo - calmTo) < 0.5f
+                && Math.abs(this.footFrom - footFrom) < 0.5f
+                && this.fallback == fallback
+                && this.version == version) {
+            return;
+        }
         this.calmTo = calmTo;
+        this.footFrom = footFrom;
         this.fallback = fallback;
         this.version = version;
         invalidateSelf();
@@ -39,7 +46,7 @@ public final class GlassGroundDrawable extends Drawable {
         View view = host.get();
         if (view == null) return;
         area.set(getBounds());
-        LiquidGlass.ground(canvas, view, area, calmTo, density, fallback);
+        LiquidGlass.ground(canvas, view, area, calmTo, footFrom, density, fallback);
     }
 
     @Override

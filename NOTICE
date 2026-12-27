@@ -23,8 +23,15 @@ provided that such references:
 Third-Party Notices
 -------------------
 
-Liquid Glass refraction shader and optical styling
+Liquid Glass refraction shader, optical tuning, and preset wallpapers
   Adapted from Panta-Morphe (https://github.com/nanbeimerco/Panta-Morphe) and
   Panta Keyboard (https://github.com/imaimayo/panta-keyboard-android),
-  licensed under the GNU General Public License v3.0 (GPL-3.0), building on
-  glisse and liquid-glass (MIT License).
+  licensed under the GNU General Public License v3.0 (GPL-3.0).
+  Preset wallpapers (citrus.webp, waves.webp, night.webp, petals.webp, dusk.webp)
+  are original procedural artwork from Panta-Morphe (GPL-3.0).
+  Optical refraction, rim bevel, and press-light formulas build on:
+    - bilalgursen/liquid-glass (MIT License, Copyright (c) 2026 Bilal Abdullah Gürşen)
+    - 0kzh/glisse (MIT License, Copyright (c) 2026 Kelvin Zhang)
+    - unzoid/liquid-glass (MIT License, Copyright (c) 2026 unzoid / Glass HQ)
+    - Glass-HQ/liquid-glass (MIT License, Copyright (c) 2026 Glass HQ)
+    - QmDeve/AndroidLiquidGlassView (MIT License, Copyright (c) 2025-2026 QmDeve / Donny Yang)

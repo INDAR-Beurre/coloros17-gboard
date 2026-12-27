@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T22:42:00Z",
-  "description": "Adds a unified UI & Patches settings hub with large sub-settings pages and a 3-way keyboard UI switcher: Default Gboard UI, ColorOS 17 UI, and Panta-style Liquid Glass (with real edge refraction, 7 built-in scenes plus custom photos, all-language support, and Rambler voice light bar integration).",
-  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.6.0/patches-1.6.0.mpp",
+  "created_at": "2026-12-27T09:40:00Z",
+  "description": "Adds a dedicated settings screen for each keyboard theme (Default Gboard UI, ColorOS 17 UI, and Liquid Glass) and completely rebuilds Liquid Glass with iOS 26-style live backdrop glass, Panta-Morphe's sharp optical lens refraction and 5 bundled artworks (Citrus, Waves, Night, Petals, Dusk), unlimited custom photos with per-picture saved tuning, Clear/Hybrid/Frosted presets, per-key WCAG contrast milk, top & bottom AGSL mist, 10 letter inks, extracted accents, and full slider customization.",
+  "download_url": "https://github.com/INDAR-Beurre/coloros17-gboard/releases/download/v1.7.0/patches-1.7.0.mpp",
   "signature_download_url": "",
-  "version": "1.6.0"
+  "version": "1.7.0"
 }

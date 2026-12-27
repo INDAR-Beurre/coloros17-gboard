@@ -279,7 +279,7 @@ public final class CouiGlassKeyDrawable extends Drawable {
         canvas.translate(left, top);
         try {
             if (liquid) {
-                float lit = spotlightDriven ? spotlightProgress : Math.max(spotlightProgress, isPressed ? 0.7f : 0f);
+                float lit = spotlightDriven ? spotlightProgress : Math.max(spotlightProgress, isPressed ? 0.75f : 0f);
                 float tx = hotspotX >= 0f ? Math.max(0f, Math.min(w, hotspotX - left)) : w * 0.5f;
                 float ty = hotspotY >= 0f ? Math.max(0f, Math.min(h, hotspotY - top)) : h * 0.5f;
                 // Light from a key pressed next to this one.
@@ -288,8 +288,13 @@ public final class CouiGlassKeyDrawable extends Drawable {
                     tx = neighborLightX - left;
                     ty = neighborLightY - top;
                 }
-                LiquidGlass.draw(canvas, this, left, top, w, h, effRadius, density, baseFill,
-                        lit, tx, ty, bitmapPaint.getAlpha());
+                // Pass explicitTint only when activated (e.g. Shift Lock / selected tab); normal keys use
+                // per-key adaptive contrast so glass stays crystal-clear over clean regions.
+                int explicitTint = (isActivated && activatedFillArgb != 0) ? activatedFillArgb : 0;
+                boolean isPopup = role == ROLE_POPUP;
+                boolean isModifier = role == ROLE_MODIFIER || role == ROLE_CIRCLE_PILL || role == ROLE_CHIP;
+                LiquidGlass.draw(canvas, this, left, top, w, h, effRadius, density,
+                        explicitTint, isPopup, isModifier, lit, tx, ty, bitmapPaint.getAlpha());
                 return;
             }
             CouiContourShaderEngine.drawHardwareOrCached(

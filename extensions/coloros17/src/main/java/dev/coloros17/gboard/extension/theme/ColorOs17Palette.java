@@ -251,27 +251,44 @@ public final class ColorOs17Palette {
         }
     }
 
-    /** Keys are told apart by how much smoke (or milk) is in the glass, never by an opaque color. */
+    /** Liquid Glass palette: supports both Panta picture refraction and iOS 26 live backdrop glass. */
     private static ColorOs17Palette liquid(ColorOs17Prefs.Config cfg, boolean lightInk, int tier,
             int enterAccent, boolean enterMatchesKeys, int enterFg, float contourScale) {
+        LiquidGlass.Look g = cfg.glass;
+        int text = g.letterColor();
+        int textRgb = text & 0x00FFFFFF;
+        int secondaryText = textRgb | (lightInk ? 0xCC000000 : 0xB8000000);
+        int tabText = textRgb | (lightInk ? 0xC4000000 : 0xB0000000);
+        int active = lightInk ? 0x52FFFFFF : 0xC4FFFFFF;
+
+        int panelFill;
+        if (g.live()) {
+            boolean solid = tier == ColorOs17Prefs.TIER_SOLID;
+            int panelAlpha = solid ? 255 : Math.max(24, Math.min(230, Math.round(g.liveTint() * 255f)));
+            int panelRgb = lightInk ? 0x0E1118 : 0xEEF3FA;
+            panelFill = (panelAlpha << 24) | panelRgb;
+        } else {
+            panelFill = GlassTone.readable(LiquidGlass.average(), lightInk);
+        }
+
+        // Plain keys pass 0x01000000? No: LiquidGlass computes adaptive per-key contrast automatically when
+        // CouiGlassKeyDrawable passes explicitTint=0; fills here remain valid for chips/inline suggestions.
         int tone = lightInk ? 0x0C0D12 : 0xFFFFFF;
-        float frost = cfg.glass.frost();
-        int letter = tone | Math.round((lightInk ? 14 : 56) + frost * 70) << 24;
-        int modifier = tone | Math.round((lightInk ? 58 : 20) + frost * 60) << 24;
-        int chip = tone | Math.round((lightInk ? 26 : 66) + frost * 70) << 24;
-        int popup = tone | (lightInk ? 0x8C : 0xB4) << 24;
-        int active = lightInk ? 0x4DFFFFFF : 0xB8FFFFFF;
-        int text = lightInk ? 0xFFFFFFFF : 0xF014130F;
+        int letter = tone | Math.round((lightInk ? 18 : 52) + g.milk() * 140f) << 24;
+        int modifier = tone | Math.round((lightInk ? 36 : 30) + g.milk() * 150f) << 24;
+        int chip = tone | Math.round((lightInk ? 30 : 64) + g.milk() * 140f) << 24;
+        int popup = tone | (lightInk ? 0xA8 : 0xCC) << 24;
+
         return new ColorOs17Palette(
                 lightInk,
                 tier,
-                GlassTone.readable(LiquidGlass.average(), lightInk),
+                panelFill,
                 letter,
                 modifier,
                 active,
                 active,
                 text,
-                lightInk ? 0xC8FFFFFF : 0xB814130F,
+                tabText,
                 letter,
                 chip,
                 chip,
@@ -279,9 +296,9 @@ public final class ColorOs17Palette {
                 enterAccent,
                 enterMatchesKeys ? text : enterFg,
                 text,
-                lightInk ? 0xD0FFFFFF : 0xB014130F,
-                (lightInk ? 0.30f : 0.70f) * contourScale,
-                0.05f * contourScale,
+                secondaryText,
+                (lightInk ? 0.34f : 0.72f) * contourScale,
+                0.06f * contourScale,
                 0f,
                 0f,
                 0f,

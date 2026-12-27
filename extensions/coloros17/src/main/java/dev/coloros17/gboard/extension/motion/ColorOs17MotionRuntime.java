@@ -56,9 +56,12 @@ public final class ColorOs17MotionRuntime {
                 return;
             }
 
-            boolean spring = cfg.effectiveSpring(context);
-            boolean spotlight = cfg.effectiveSpotlight(context);
-            boolean neighborGlow = cfg.effectiveNeighborGlow(context);
+            boolean spring = cfg.effectiveSpring(context)
+                    && (cfg.glass == null || cfg.glass.pull() > 0.01f);
+            boolean spotlight = cfg.effectiveSpotlight(context)
+                    && (cfg.glass == null || cfg.glass.glow() > 0.01f);
+            boolean neighborGlow = cfg.effectiveNeighborGlow(context)
+                    && (cfg.glass == null || cfg.glass.glow() > 0.01f);
             if (spring || spotlight || neighborGlow) {
                 DampedSpringEngine.get().onKeyPress(
                         keyView, pressed, spring, spotlight, neighborGlow, cfg.springStrength);

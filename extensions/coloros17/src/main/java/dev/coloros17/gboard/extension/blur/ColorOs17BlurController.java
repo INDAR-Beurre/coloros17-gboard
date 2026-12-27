@@ -148,11 +148,18 @@ public final class ColorOs17BlurController {
 
         // Check if jasonwu1994's Frosted Glass already owns the background blur layer.
         Drawable currentBg = keyboardRoot.getBackground();
-        if (palette.liquid) {
-            applyPicture(inputView, keyboardRoot, isDocked, cfg, palette, density);
-            return;
+        if (palette.liquid && cfg.glass != null) {
+            if (!cfg.glass.live()) {
+                applyPicture(inputView, keyboardRoot, isDocked, cfg, palette, density);
+                return;
+            }
+            // iOS 26 Live Glass mode: prepare live shader state and fall through to live backdrop blur!
+            clearPicture();
+            LiquidGlass.prepare(keyboardRoot.getContext(), keyboardRoot, 0,
+                    cfg.effectiveGlass(keyboardRoot.getContext()), density);
+        } else {
+            clearPicture();
         }
-        clearPicture();
         boolean externalBlur = isExternalFrostedBackground(currentBg);
         coexistingWithExternalBlur = externalBlur;
 
@@ -173,9 +180,12 @@ public final class ColorOs17BlurController {
             }
         }
 
-        // The original frosted panel: blurred backdrop with the palette's own translucency, in every app.
+        // The original frosted panel (or iOS 26 Live Liquid Glass): live blurred backdrop.
+        int effectiveBlurRadius = (palette.liquid && cfg.glass != null && cfg.glass.live())
+                ? cfg.glass.liveBlurPx() : cfg.blurRadiusPx;
         blurSupported = isCrossWindowBlurSupported(keyboardRoot.getContext());
-        boolean wantBlur = cfg.effectiveBlur(keyboardRoot.getContext())
+        boolean wantBlur = effectiveBlurRadius > 0
+                && cfg.effectiveTier(keyboardRoot.getContext()) != ColorOs17Prefs.TIER_SOLID
                 && blurSupported
                 && BLUR_FAILURES.get() < MAX_BLUR_FAILURES;
 
@@ -186,13 +196,13 @@ public final class ColorOs17BlurController {
             float bottomRadius = isDocked ? 0f : topRadius;
 
             navStripJoined = wantNav && wantBlur
-                    && updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill);
+                    && updateNavigationStrip(inputView, effectiveBlurRadius, palette.panelFill);
             if (!wantNav) clearNavigationStrip();
             else if (!navStripJoined) updateSolidNavigationStrip(inputView, navigation);
             if (join && window != null) {
                 joinNavigation(window, navStripJoined ? Color.TRANSPARENT : navigation, !palette.dark);
             } else restoreNavigation();
-            applyRootGlassBackground(keyboardRoot, wantBlur ? cfg.blurRadiusPx : 0,
+            applyRootGlassBackground(keyboardRoot, wantBlur ? effectiveBlurRadius : 0,
                     topRadius, bottomRadius, palette.panelFill);
         } else {
             // Defer blur & nav strip to external Frosted Glass, clean up ours if previously installed.
@@ -218,13 +228,14 @@ public final class ColorOs17BlurController {
         }
         boolean join = isDocked && cfg.seamlessNavBar;
         int under = join && inputView != null ? inputView.getPaddingBottom() : 0;
-        LiquidGlass.prepare(root.getContext(), root, under, cfg.effectiveGlass(root.getContext()));
+        LiquidGlass.prepare(root.getContext(), root, under, cfg.effectiveGlass(root.getContext()), density);
         int fallback = GlassTone.readable(LiquidGlass.average(), palette.dark);
         if (root.getBackground() != picture) {
             // Keep Gboard's padding: a background without any would reset it.
             root.setBackground(picture);
         }
-        picture.update(calmTo, fallback, palette.configVersion);
+        float footLine = join && under > 0 ? root.getHeight() : 0f;
+        picture.update(calmTo, footLine, fallback, palette.configVersion);
 
         if (under > 0) {
             Rect next = new Rect(0, inputView.getHeight() - under, inputView.getWidth(), inputView.getHeight());
@@ -237,7 +248,7 @@ public final class ColorOs17BlurController {
             }
             if (!inputView.willNotDraw()) inputView.setWillNotDraw(true);
             pictureStrip.setBounds(next);
-            pictureStrip.update(0, fallback, palette.configVersion);
+            pictureStrip.update(0f, next.top, fallback, palette.configVersion);
         } else {
             clearNavigationStrip();
         }
@@ -253,7 +264,10 @@ public final class ColorOs17BlurController {
     /** How far down icons and suggestions lie on the picture itself, without a key under them. */
     public void setCalm(float to, boolean lightInk, int version) {
         calmTo = to;
-        if (picture != null) picture.update(to, GlassTone.readable(LiquidGlass.average(), lightInk), version);
+        if (picture != null && pictureRoot != null) {
+            float footLine = pictureStrip != null ? pictureRoot.getHeight() : 0f;
+            picture.update(to, footLine, GlassTone.readable(LiquidGlass.average(), lightInk), version);
+        }
     }
 
     private void clearPicture() {
