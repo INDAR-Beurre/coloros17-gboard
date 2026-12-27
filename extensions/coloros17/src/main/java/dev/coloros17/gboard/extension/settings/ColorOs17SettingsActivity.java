@@ -641,8 +641,10 @@ public final class ColorOs17SettingsActivity extends Activity {
             } else if (!blurAvailable) {
                 backdropCaption = "Screen blur is currently unavailable (for example under Battery Saver). A stronger frost keeps the keyboard readable.";
             } else {
-                backdropCaption = "Blur the app behind your keyboard and let its colors shine through transparent glass keys.";
+                backdropCaption = "See the blurred app through clear keys. Adjust Reflection bend below, or choose Amber Sky to refract a detailed background.";
             }
+        } else if (GlassPictures.SKY.equals(activePicture)) {
+            backdropCaption = "Each key bends a sharp reflection of golden leaves and blue sky. Choose Clear for the most detail.";
         } else if (isLive) {
             backdropCaption = "Live Silk blends real cross-window app blur with sculpted silk light folds that every key bends via Snell's law.";
         } else if (isField) {
@@ -925,6 +927,12 @@ public final class ColorOs17SettingsActivity extends Activity {
         // 3. Glass optics & reflections
         addSectionHeader("Glass optics & lighting");
         LinearLayout opticsCard = addGroupCard();
+        int bend = sp == null ? ScreenGlassStyle.DEFAULT_BEND_PCT
+                : sp.getInt(ColorOs17Prefs.KEY_SCREEN_BEND, ScreenGlassStyle.DEFAULT_BEND_PCT);
+        addSliderRow(opticsCard, "Reflection bend", 0, ScreenGlassStyle.MAX_BEND_PCT,
+                clamp(bend, 0, ScreenGlassStyle.MAX_BEND_PCT), "%",
+                val -> saveInt(ColorOs17Prefs.KEY_SCREEN_BEND, val, false));
+        addDivider(opticsCard);
         addSliderRow(opticsCard, "Bevel width", ScreenGlassStyle.MIN_BEVEL_PCT, ScreenGlassStyle.MAX_BEVEL_PCT, bevelPct, "%",
                 val -> saveInt(ColorOs17Prefs.KEY_SCREEN_BEVEL, val, false));
         addDivider(opticsCard);

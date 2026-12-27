@@ -98,6 +98,7 @@ public final class ColorOs17Prefs {
     public static final String KEY_SCREEN_BLUR = "screen_glass_blur_px";
     public static final String KEY_SCREEN_PANEL = "screen_glass_panel_pct";
     public static final String KEY_SCREEN_KEYS = "screen_glass_keys_pct";
+    public static final String KEY_SCREEN_BEND = "screen_glass_bend_pct";
     public static final String KEY_SCREEN_BEVEL = "screen_glass_bevel_pct";
     public static final String KEY_SCREEN_SHINE = "screen_glass_shine_pct";
     public static final String KEY_SCREEN_PRISM = "screen_glass_prism_pct";
@@ -611,7 +612,8 @@ public final class ColorOs17Prefs {
                         panXPct / 100f,
                         panYPct / 100f,
                         dim,
-                        clamp(sp.getInt(KEY_GLASS_BEND, DEFAULT_GLASS_BEND_BY_KIND[kind]), 0, 200) / 100f,
+                        screen ? ScreenGlassStyle.bend(sp.getInt(KEY_SCREEN_BEND, ScreenGlassStyle.DEFAULT_BEND_PCT))
+                                : clamp(sp.getInt(KEY_GLASS_BEND, DEFAULT_GLASS_BEND_BY_KIND[kind]), 0, 200) / 100f,
                         clamp(sp.getInt(KEY_GLASS_RIM, DEFAULT_GLASS_RIM_BY_KIND[kind]), 30, 200) / 100f,
                         clamp(sp.getInt(KEY_GLASS_BLUR, DEFAULT_GLASS_BLUR_BY_KIND[kind]), 0, 100) / 100f,
                         clamp(sp.getInt(KEY_GLASS_FRINGE, DEFAULT_GLASS_FRINGE_BY_KIND[kind]), 0, 100) / 100f,

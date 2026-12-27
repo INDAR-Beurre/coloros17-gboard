@@ -17,6 +17,7 @@ public final class GlassFieldPresets {
     public static final String OBSIDIAN = "obsidian";
     public static final String SILVER = "silver";
     public static final String MONET = "monet";
+    public static final String SKY = "amber_sky";
     public static final String AMBER = "amber";
     public static final String AURORA = "aurora";
     public static final String CHAMPAGNE = "champagne";
@@ -62,6 +63,10 @@ public final class GlassFieldPresets {
             0xFF8D9BAE, 0xFFCBD4E0, 0xFFFCFDFF, 0.68f, 1.40f, 1.00f, false, false,
             new int[]{0xFF2F74F0, 0xFF2A9D8F, 0xFF6C5CE7});
 
+    private static final Spec SKY_SPEC = new Spec(
+            0xFF24100B, 0xFF85410A, 0xFFFFB732, 0f, 0f, 1f, false, true,
+            new int[]{0xFFBC500C, 0xFFF09825, 0xFF537FAB});
+
     private static final Spec AMBER_SPEC = new Spec(
             0xFF291411, 0xFF764014, 0xFFC07929, 0.83f, 0.70f, 1.00f, true, true,
             new int[]{0xFFE06614, 0xFFD98B24, 0xFF3A7CA5});
@@ -82,6 +87,7 @@ public final class GlassFieldPresets {
                 || OBSIDIAN.equals(id)
                 || SILVER.equals(id)
                 || MONET.equals(id)
+                || SKY.equals(id)
                 || AMBER.equals(id)
                 || AURORA.equals(id)
                 || CHAMPAGNE.equals(id);
@@ -118,6 +124,7 @@ public final class GlassFieldPresets {
                         new int[]{a1, a3, 0xFF2F7BFF});
             }
         }
+        if (SKY.equals(id)) return SKY_SPEC;
         if (AMBER.equals(id)) {
             return AMBER_SPEC;
         }
@@ -141,6 +148,7 @@ public final class GlassFieldPresets {
      */
     public static int[] renderPixels(int w, int h, float pitchPx, Spec spec,
                                      float zoom, float panX, float panY, float dim) {
+        if (spec == SKY_SPEC) return AmberSky.render(w, h, zoom, panX, panY, dim);
         int[] out = new int[w * h];
         float invW = 1f / Math.max(1, w);
         float invH = 1f / Math.max(1, h);

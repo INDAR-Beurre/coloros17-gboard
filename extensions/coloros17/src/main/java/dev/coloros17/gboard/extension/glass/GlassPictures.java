@@ -46,6 +46,7 @@ public final class GlassPictures {
     private static final String TAG = "ColorOs17Glass";
 
     public static final String SCREEN = "screen";
+    public static final String SKY = GlassFieldPresets.SKY;
     public static final String LIVE = GlassFieldPresets.LIVE;
     public static final String OBSIDIAN = GlassFieldPresets.OBSIDIAN;
     public static final String SILVER = GlassFieldPresets.SILVER;
@@ -61,11 +62,11 @@ public final class GlassPictures {
     public static final String DUSK = "dusk";
 
     public static final String[] PRESETS = {
-            SCREEN, LIVE, OBSIDIAN, SILVER, MONET, AMBER, AURORA, CHAMPAGNE,
+            SCREEN, SKY, LIVE, OBSIDIAN, SILVER, MONET, AMBER, AURORA, CHAMPAGNE,
             CITRUS, WAVES, NIGHT, PETALS, DUSK
     };
     public static final String[] PRESET_NAMES = {
-            "Screen Glass", "Live Silk", "Obsidian Silk", "Studio Silver", "Monet Silk",
+            "Screen Glass", "Amber Sky", "Live Silk", "Obsidian Silk", "Studio Silver", "Monet Silk",
             "Amber Light", "Midnight Aurora", "Champagne",
             "Citrus", "Waves", "Night", "Petals", "Dusk"
     };
@@ -123,6 +124,7 @@ public final class GlassPictures {
             ColorOs17Prefs.KEY_SCREEN_BLUR,
             ColorOs17Prefs.KEY_SCREEN_PANEL,
             ColorOs17Prefs.KEY_SCREEN_KEYS,
+            ColorOs17Prefs.KEY_SCREEN_BEND,
             ColorOs17Prefs.KEY_SCREEN_BEVEL,
             ColorOs17Prefs.KEY_SCREEN_SHINE,
             ColorOs17Prefs.KEY_SCREEN_PRISM,
@@ -293,6 +295,9 @@ public final class GlassPictures {
                     editor.remove(ColorOs17Prefs.KEY_SCREEN_CONTRAST);
                     restoreSerializedPrefs(editor, saved);
                 }
+            } else if (saved == null && SKY.equals(nextPicture)) {
+                // Start with a clear lens even if the previous picture was frosted.
+                for (String key : PER_PICTURE_INT_KEYS) editor.remove(key);
             } else if (saved == null) {
                 for (String key : FRAMING_KEYS) editor.remove(key);
                 editor.remove(ColorOs17Prefs.KEY_GLASS_ACCENT_COLOR);

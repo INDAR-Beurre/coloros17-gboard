@@ -17,7 +17,14 @@ public final class ScreenGlassStyle {
     public static final int ROLE_POPUP = 5;
     public static final int ROLE_ACTION = 6;
 
-    // Recommended defaults (Astra Skia-verified)
+    public static final int DEFAULT_BEND_PCT = 100;
+    public static final int MAX_BEND_PCT = 200;
+
+    public static float bend(int percent) {
+        return clamp(percent, 0, MAX_BEND_PCT) / 100f;
+    }
+
+    // Material defaults
     public static final int DEFAULT_BLUR_PX = 32;
     public static final int DEFAULT_PANEL_AUTO = -1;
     public static final int DEFAULT_PANEL_DARK_PCT = 20;

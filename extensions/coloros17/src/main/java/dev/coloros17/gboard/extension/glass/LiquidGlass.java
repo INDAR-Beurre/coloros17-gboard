@@ -178,71 +178,73 @@ public final class LiquidGlass {
             + "}\n";
 
     /**
-     * Pure transparent Screen Glass AGSL optical key shader (Skia CanvasKit 0.37/0.39 verified:
-     * 7.8M pixels tested, 0 premultiplied-alpha violations, zero wallpaper bitmaps).
-     * Draws a genuinely transparent 3D liquid-lens shell over SurfaceFlinger's live app blur.
+     * Android composites the app behind the IME after this pass. Refract a keyboard-space light
+     * field around the transparent face without capturing or sampling the app's pixels.
      */
-    private static final String SCREEN_GLASS_SHADER = ""
-            + "uniform float2 size;\n"
-            + "uniform float4 geom;\n"
-            + "uniform float4 optics;\n"
-            + "uniform float2 face;\n"
-            + "uniform float4 touch;\n"
-            + "layout(color) uniform half4 film;\n"
-            + "float sq(float x) { return x*x; }\n"
-            + "float sd(float2 q, float2 h, float r) {\n"
-            + "  float2 v = abs(q) - h + r;\n"
-            + "  return length(max(v, 0.0)) + min(max(v.x, v.y), 0.0) - r;\n"
-            + "}\n"
-            + "float4 coat(float4 under, float3 color, float a) {\n"
-            + "  float k = clamp(a, 0.0, 1.0);\n"
-            + "  return under * (1.0 - k) + float4(color * k, k);\n"
-            + "}\n"
-            + "half4 main(float2 p) {\n"
-            + "  float2 h = size * 0.5, q = p - h;\n"
-            + "  float m = min(h.x, h.y), r = clamp(geom.x, 0.0, m);\n"
-            + "  float px = max(geom.y, 0.5), b = max(geom.z, 1.0);\n"
-            + "  float room = max(geom.w, 1.0), d = sd(q, h, r);\n"
-            + "  if (d >= room) return half4(0.0);\n"
-            + "  float aa = clamp(0.5 - d, 0.0, 1.0);\n"
-            + "  float ds = sd(q - float2(0.20, 0.72) * px, h, r);\n"
-            + "  float sh = 0.105 * exp(-max(ds, 0.0) / (0.90 * px))\n"
-            + "           + 0.065 * exp(-max(d, 0.0) / (0.34 * px));\n"
-            + "  sh *= optics.z * (1.0 - smoothstep(0.55 * room, room, d))\n"
-            + "        * (1.0 - 0.42 * face.y);\n"
-            + "  float4 outPx = float4(0.0, 0.0, 0.0, clamp(sh, 0.0, 1.0));\n"
-            + "  if (aa > 0.0) {\n"
-            + "    float2 v = max(abs(q) - h + min(m, max(b, 1.23 * r)), 0.0);\n"
-            + "    float2 n = sign(q) * v / max(length(v), 0.0001);\n"
-            + "    float t = clamp(1.0 + d / b, 0.0, 0.995);\n"
-            + "    float z = pow(1.0 - t * t * t, 0.33333333);\n"
-            + "    float ci = z * z * inversesqrt(sq(t * t) + sq(z * z));\n"
-            + "    float f = 1.0 - ci;\n"
-            + "    float fres = 0.04 + 0.96 * f * sq(sq(f));\n"
-            + "    float l = clamp(dot(n, float2(-0.56, -0.82849)), -1.0, 1.0);\n"
-            + "    float lobes = sq(sq(sq(l))) * (l > 0.0 ? 1.0 : 0.68);\n"
-            + "    float hair = 1.0 - smoothstep(0.0, max(1.30, 0.78 * px), -d);\n"
-            + "    float ridge = exp(-sq((t - 0.86) / 0.084));\n"
-            + "    float exitRay = exp(-sq((t - 0.69) / 0.14)) * sq(max(-l, 0.0));\n"
-            + "    float y = p.y / max(size.y, 1.0);\n"
-            + "    float dome = (1.0 - smoothstep(0.0, 0.42, y)) * (1.0 - t);\n"
-            + "    float bounce = smoothstep(0.64, 1.0, y) * (1.0 - t);\n"
-            + "    float2 delta = (p - touch.xy) / max(touch.w, 1.0);\n"
-            + "    float glow = touch.z * exp(-dot(delta, delta)) * (0.085 + 0.16 * t * t);\n"
-            + "    float shine = optics.x;\n"
-            + "    float4 c = coat(float4(0.0), float3(film.rgb), face.x);\n"
-            + "    c = coat(c, float3(0.025, 0.037, 0.065), ridge * (0.085 + 0.065 * abs(l)));\n"
-            + "    float3 hue = mix(float3(0.38, 0.84, 1.0), float3(1.0, 0.65, 0.47), smoothstep(0.70, 0.90, t));\n"
-            + "    c = coat(c, hue, optics.y * 0.21 * sq(l) * exp(-sq((t - 0.80) / 0.15)));\n"
-            + "    c = coat(c, float3(1.0), shine * (0.064 * dome + 0.047 * bounce + 0.19 * exitRay));\n"
-            + "    c = coat(c, float3(1.0), shine * hair * lobes * (0.68 + 0.30 * fres));\n"
-            + "    c = coat(c, float3(1.0), glow + face.y * (0.042 + 0.10 * dome));\n"
-            + "    outPx = mix(outPx, c, aa);\n"
-            + "  }\n"
-            + "  outPx *= clamp(optics.w, 0.0, 1.0);\n"
-            + "  float a = clamp(outPx.a, 0.0, 1.0);\n"
-            + "  return half4(half3(clamp(outPx.rgb, 0.0, a)), half(a));\n"
-            + "}\n";
+    private static final String SCREEN_GLASS_SHADER = """
+            uniform float2 size, face;
+            uniform float4 geom, optics, touch;
+            uniform float3 scene;
+            layout(color) uniform half4 film;
+            float sq(float x) { return x*x; }
+            float sd(float2 q, float2 h, float r) {
+              float2 v = abs(q) - h + r;
+              return length(max(v, 0.0)) + min(max(v.x, v.y), 0.0) - r;
+            }
+            float4 coat(float4 under, float3 color, float a) {
+              float k = clamp(a, 0.0, 1.0);
+              return under * (1.0 - k) + float4(color * k, k);
+            }
+            half4 main(float2 p) {
+              float2 h = size * 0.5, q = p - h;
+              float m = min(h.x,h.y), r = clamp(geom.x, 0.0, m);
+              float px = max(geom.y, 0.5), b = max(geom.z, 1.0);
+              float room = max(geom.w, 1.0), d = sd(q, h, r);
+              if (d >= room) return half4(0.0);
+              float aa = clamp(0.5 - d, 0.0, 1.0);
+              float ds = sd(q - float2(0.24, 1.00) * px, h, r);
+              float sh = 0.15 * exp(-max(ds, 0.0) / (1.12 * px))
+                       + 0.09 * exp(-max(d, 0.0) / (0.42 * px));
+              sh *= optics.z * (1.0 - smoothstep(0.55 * room, room, d)) * (1.0 - 0.55 * face.y);
+              float4 shade = float4(0.0, 0.0, 0.0, min(sh,1.0));
+              if (aa <= 0.0) return half4(shade * optics.w);
+              float2 v = max(abs(q) - h + min(m, max(b, 1.18 * r)), 0.0);
+              float2 n = sign(q) * v / max(length(v), 0.0001);
+              float t = clamp(1.0 + d / b, 0.0, 0.998);
+              float z = pow(1.0 - t*t*t, 0.33333333);
+              float inv = inversesqrt(sq(t*t) + sq(z*z));
+              float si = t*t*inv, ci = z*z*inv;
+              float st = si / 1.5, ct = sqrt(1.0 - st*st);
+              float slope = (si*ct - ci*st) / max(ci*ct + si*st, 0.001);
+              float2 delta = (p - touch.xy) / max(touch.w, 1.0);
+              float pulse = touch.z * exp(-dot(delta,delta));
+              float shift = min(2.1*m, slope * b * (2.4 + 0.55*pulse) * scene.z);
+              float2 uv = (scene.xy + p - n * shift) / px;
+              // Broad reflected window crossed by narrower strips of light.
+              float phase = dot(uv,float2(0.118,0.074)) + 1.35*sin(0.075*uv.y - 0.037*uv.x);
+              float windowLight = cos(phase) + 0.38*cos(2.23*phase + 0.135*uv.y);
+              float ribbon = smoothstep(0.36,1.28,windowLight);
+              float trough = 1.0 - smoothstep(-1.15,-0.18,windowLight);
+              float l = clamp(dot(n,float2(-0.56,-0.82849)),-1.0,1.0);
+              float forward = max(l,0.0), back = max(-l,0.0);
+              float shoulder = exp(-sq((t - 0.85) / 0.115));
+              float arc = exp(-sq((t - 0.63) / 0.18));
+              float hair = 1.0 - smoothstep(0.0,max(1.35,0.88*px),-d);
+              float edge = smoothstep(0.15,0.76,t);
+              float4 c = coat(float4(0.0),float3(film.rgb),face.x * (1.0 - 0.32*edge));
+              float3 deep = float3(0.018,0.031,0.055);
+              c = coat(c,deep, optics.z * (shoulder*(0.14 + 0.18*forward + 0.16*trough)
+                         + arc*(0.06 + 0.24*trough) + 0.055*edge));
+              float3 spectral = mix(float3(0.34,0.79,1.0),float3(1.0,0.71,0.36),smoothstep(0.68,0.92,t));
+              c = coat(c,spectral,optics.y*(0.20*arc + 0.17*shoulder)*(0.28 + ribbon));
+              float caustic = arc*(0.055 + 0.27*back*back + 0.24*ribbon);
+              float glint = hair*(0.08 + 0.82*sq(sq(l)) + 0.17*ribbon);
+              float dome = (1.0 - smoothstep(0.0,0.46,p.y/size.y)) * (1.0 - t);
+              c = coat(c,float3(1.0),optics.x*(caustic + glint + dome*0.09
+                         + 0.27*ribbon*edge*(1.0 - ci)) + pulse*(0.07 + 0.24*edge));
+              return half4(mix(shade,c,aa) * optics.w);
+            }
+            """;
 
     // Main-thread state
     private static Look look;
@@ -460,9 +462,11 @@ public final class LiquidGlass {
         Bitmap topTintBmp = l.live ? null : buildTintBitmap(calmBmp, w, h, effDensity, l);
         Bitmap lowTintBmp = l.live ? null : (lowBmp == calmBmp ? topTintBmp : buildTintBitmap(lowBmp, w, h, effDensity, l));
 
-        sharp = upload(full);
-        lens = softBmp == full ? sharp : upload(softBmp);
-        popLens = popSoftBmp == full ? sharp : (popSoftBmp == softBmp ? lens : upload(popSoftBmp));
+        // Keep the original detail inside Amber Sky lenses and soften only the gaps.
+        Bitmap ground = GlassPictures.SKY.equals(l.picture) ? blurred(full, 3.5f * effDensity) : full;
+        sharp = upload(ground);
+        lens = softBmp == ground ? sharp : upload(softBmp);
+        popLens = popSoftBmp == softBmp ? lens : (popSoftBmp == ground ? sharp : upload(popSoftBmp));
         calm = calmBmp == full ? sharp : upload(calmBmp);
         low = lowBmp == calmBmp ? calm : (lowBmp == full ? sharp : upload(lowBmp));
         topTint = topTintBmp == null ? null : upload(topTintBmp);
@@ -601,7 +605,7 @@ public final class LiquidGlass {
             y = HERE[1] - THERE[1];
         }
         ORIGIN[0] = x;
-        ORIGIN[1] = height - below - root.getHeight() + y;
+        ORIGIN[1] = look != null && look.screen() ? y : height - below - root.getHeight() + y;
         return ORIGIN;
     }
 
@@ -661,7 +665,10 @@ public final class LiquidGlass {
             return;
         }
         if (l.screen()) {
-            drawScreenGlass(canvas, w, h, r, density, explicitTint, role, isActivated, press, touchX, touchY, alpha, l);
+            View host = owner.getCallback() instanceof View view ? view : null;
+            float[] at = origin(host);
+            drawScreenGlass(canvas, at[0] + dx, at[1] + dy, w, h, r, density, explicitTint, role,
+                    isActivated, press, touchX, touchY, alpha, l);
             return;
         }
 
@@ -873,7 +880,7 @@ public final class LiquidGlass {
     // ---------------------------------------------------------------- Screen Glass (zero-bitmap)
 
     private static void drawScreenGlass(
-            Canvas canvas,
+            Canvas canvas, float ox, float oy,
             float w,
             float h,
             float r,
@@ -899,7 +906,7 @@ public final class LiquidGlass {
                 && canvas.isHardwareAccelerated()
                 && !screenShaderFailed) {
             try {
-                drawScreenHardware(canvas, w, h, r, density, mat.filmRgb, mat.faceOpacity,
+                drawScreenHardware(canvas, ox, oy, l.bend, w, h, r, density, mat.filmRgb, mat.faceOpacity,
                         spec.bevelScale, effShine, effPrism, effShadow, press, spec.pressGlow,
                         touchX, touchY, alpha);
             } catch (RuntimeException failure) {
@@ -925,7 +932,7 @@ public final class LiquidGlass {
 
     @RequiresApi(33)
     private static void drawScreenHardware(
-            Canvas canvas,
+            Canvas canvas, float ox, float oy, float bend,
             float w, float h,
             float radius, float density,
             int filmRgb, float faceOpacity,
@@ -944,11 +951,12 @@ public final class LiquidGlass {
         float m = Math.min(w, h) * 0.5f;
         float bevel = Math.max(1f, Math.min(
                 m * 0.88f,
-                Math.min(m * 0.62f, 8f * density) * bevelScale));
+                Math.min(m * 0.76f, 11f * density) * bevelScale));
         float room = 3.5f * density;
         float pressed = Math.max(0f, Math.min(1f, press));
 
         s.setFloatUniform("size", w, h);
+        s.setFloatUniform("scene", ox, oy, bend);
         s.setFloatUniform("geom", Math.min(radius, m), density, bevel, room);
         s.setFloatUniform("optics", shine, prism, shadow, Math.max(0, Math.min(255, alpha)) / 255f);
         s.setFloatUniform("face", faceOpacity, pressed);
@@ -1030,6 +1038,17 @@ public final class LiquidGlass {
                 canvas.drawRoundRect(BOX, r, r, FLAT);
                 FLAT.setShader(null);
             }
+        }
+
+        // A second inset band for the light leaving the bevel on software canvases.
+        float inset = Math.min(0.15f * Math.min(w, h), 3.4f * density);
+        if (shine > 0.01f && inset > 1f) {
+            RIM.setStyle(Paint.Style.STROKE);
+            RIM.setStrokeWidth(inset * 0.70f);
+            RIM.setShader(null);
+            RIM.setColor((Math.min(90, Math.round(shine * af * 36f)) << 24) | 0xE1F3FF);
+            GUARD_BOX.set(inset, inset, w - inset, h - inset);
+            canvas.drawRoundRect(GUARD_BOX, Math.max(0f, r - inset), Math.max(0f, r - inset), RIM);
         }
 
         // 5. Narrow internal dark shoulder (visible against white apps)

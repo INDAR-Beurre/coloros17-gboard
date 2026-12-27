@@ -6,12 +6,13 @@ import static org.junit.Assert.*;
 
 public class GlassFieldPresetsTest {
     @Test
-    public void recognizesAllSevenOpticalSilkPresets() {
+    public void recognizesAllOpticalFields() {
         String[] fields = {
                 GlassFieldPresets.LIVE,
                 GlassFieldPresets.OBSIDIAN,
                 GlassFieldPresets.SILVER,
                 GlassFieldPresets.MONET,
+                GlassFieldPresets.SKY,
                 GlassFieldPresets.AMBER,
                 GlassFieldPresets.AURORA,
                 GlassFieldPresets.CHAMPAGNE
@@ -75,5 +76,27 @@ public class GlassFieldPresetsTest {
         assertFalse(lightBlue.lightInk);
         assertNotEquals(darkBlue.mid, darkPink.mid);
         assertTrue(GlassTone.luminance(lightBlue.mid) > GlassTone.luminance(darkBlue.mid) + 0.35);
+    }
+
+    @Test
+    public void amberSkyKeepsCoolOpeningWarmCanopyAndRepeatableFraming() {
+        GlassFieldPresets.Spec spec = GlassFieldPresets.resolve(GlassFieldPresets.SKY, true, 0, 0);
+        int[] scene = GlassFieldPresets.renderPixels(200, 140, 20f, spec, 1f, 0f, 0f, 0f);
+        assertArrayEquals(scene, AmberSky.render(200, 140, 1f, 1f, 1f, 0f));
+        int sky = scene[28 * 200 + 75];
+        assertTrue((sky & 255) > ((sky >> 16) & 255) + 30);
+        int warm = 0;
+        for (int y = 65; y < 105; y++) {
+            for (int x = 0; x < 200; x++) {
+                int c = scene[y * 200 + x];
+                if (((c >> 16) & 255) > (c & 255) + 45) warm++;
+                assertEquals(255, c >>> 24);
+            }
+        }
+        assertTrue(warm > 5400);
+        int[] zoom = AmberSky.render(200, 140, 2f, 0.5f, 0.5f, 0f);
+        assertEquals(scene[35 * 200 + 50], zoom[0]);
+        assertTrue(GlassTone.luminance(AmberSky.render(200, 140, 1f, 0f, 0f, 0.5f)[28 * 200 + 75])
+                < GlassTone.luminance(sky));
     }
 }

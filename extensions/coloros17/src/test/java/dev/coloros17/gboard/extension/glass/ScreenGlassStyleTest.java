@@ -108,11 +108,23 @@ public class ScreenGlassStyleTest {
     public void carouselPlacesScreenGlassFirstAndPreservesLiveSilkAndPresets() {
         assertEquals(GlassPictures.SCREEN, GlassPictures.PRESETS[0]);
         assertEquals("Screen Glass", GlassPictures.PRESET_NAMES[0]);
-        assertEquals(GlassPictures.LIVE, GlassPictures.PRESETS[1]);
+        assertEquals(GlassPictures.SKY, GlassPictures.PRESETS[1]);
+        assertEquals("Amber Sky", GlassPictures.PRESET_NAMES[1]);
+        assertEquals(GlassPictures.LIVE, GlassPictures.PRESETS[2]);
+        assertEquals(GlassPictures.PRESETS.length, GlassPictures.PRESET_NAMES.length);
+        assertFalse(GlassPictures.usesWindowBlur(GlassPictures.SKY));
         assertTrue(GlassPictures.isScreen(GlassPictures.SCREEN));
         assertFalse(GlassPictures.isLive(GlassPictures.SCREEN));
         assertTrue(GlassPictures.usesWindowBlur(GlassPictures.SCREEN));
         assertTrue(GlassPictures.usesWindowBlur(GlassPictures.LIVE));
         assertFalse(GlassPictures.usesWindowBlur(GlassPictures.OBSIDIAN));
+    }
+
+    @Test
+    public void bendSliderCoversFlatThroughDoubleAndClampsStoredValues() {
+        assertEquals(0f, ScreenGlassStyle.bend(-1), 0f);
+        assertEquals(1f, ScreenGlassStyle.bend(ScreenGlassStyle.DEFAULT_BEND_PCT), 0f);
+        assertEquals(1.25f, ScreenGlassStyle.bend(125), 0f);
+        assertEquals(2f, ScreenGlassStyle.bend(300), 0f);
     }
 }
