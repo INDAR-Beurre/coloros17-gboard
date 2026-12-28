@@ -2,23 +2,33 @@
 
 An unofficial Morphe patch for Gboard 18.8.3. It adds a configurable ColorOS 17 interface, Liquid Glass key surfaces, offline Rambler voice typing, and practical Gboard patches.
 
-[Download the latest patch bundle](https://github.com/INDAR-Beurre/coloros17-gboard/releases/latest) · [Installation](#install) · [Compatibility](#compatibility-and-privacy)
+[Download the latest patch bundle](https://github.com/INDAR-Beurre/coloros17-gboard/releases/latest) · [Install](#install) · [Compatibility](#compatibility-and-privacy)
 
-## Preview
+## Showcase
 
-| Mode | Description |
+[![Watch the ColorOS 17 and Liquid Glass showcase](assets/screenshots/showcase-poster.jpg)](publicity/demo.mp4)
+
+**[Watch the full 40-second showcase](publicity/demo.mp4)**
+
+The video shows the settings flow, live keyboard appearance, rounded key surfaces, toolbar, Rambler bar, and Liquid Glass scenes. The poster is a frame from the shipped video. It is linked directly so the presentation stays lightweight while the original video remains available in the repository.
+
+## Current appearance
+
+The project uses a quiet neutral interface around the keyboard. Blue is reserved for controls and links. Amber is reserved for the Amber Sky material. The keyboard scenes provide the color and movement.
+
+| Appearance | Best for | Preview |
+| --- | --- | --- |
+| **Default Gboard** | Stock Gboard behavior with the extra patches enabled | [Open preview](assets/screenshots/v1.5-light.png) |
+| **ColorOS 17 UI** | Frosted panels, configurable key shapes, blur, toolbar treatment, touch light, and Rambler controls | [Open preview](assets/screenshots/hero.png) |
+| **Liquid Glass** | Refractive key lenses, curved highlights, background scenes, and per-scene controls | [Open preview](assets/screenshots/liquid-glass-amber-preview.png) |
+
+### Liquid Glass in use
+
+| Amber Sky keyboard | Liquid Glass settings |
 | --- | --- |
-| Default Gboard | Gboard's regular theme and behavior. |
-| ColorOS 17 | Frosted surfaces with configurable colors, blur, key shape, toolbar treatment, touch light, and Rambler controls. |
-| Liquid Glass | Curved key lenses with refraction, magnification, bevel, chromatic fringe, highlights, press glow, and configurable backgrounds. |
+| ![Amber Sky keyboard in landscape on Android 14](assets/screenshots/amber-sky-landscape.png) | ![Liquid Glass settings screen](assets/screenshots/liquid-glass-settings.png) |
 
-![Amber Sky keyboard in landscape on Android 14](assets/screenshots/amber-sky-landscape.png)
-
-*Liquid Glass with Amber Sky in landscape, captured on an Android 14 emulator.*
-
-Open **Gboard Settings → UI & Patches → Liquid Glass settings** to [choose a background](assets/screenshots/liquid-glass-settings.png). Try the text field at the bottom of the screen to see changes as you adjust them.
-
-[Portrait rendering of Amber Sky](assets/screenshots/liquid-glass-amber-preview.png) · [ColorOS 17 preview](assets/screenshots/hero.png) · [Video demonstration](publicity/demo.mp4)
+Amber Sky is a real Android 14 emulator capture. The settings screen shows the scene selector and live controls. The full showcase video demonstrates the transitions between these states.
 
 ## Liquid Glass backgrounds
 
