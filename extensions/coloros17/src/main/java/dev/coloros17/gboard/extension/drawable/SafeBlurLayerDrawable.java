@@ -9,6 +9,8 @@ import android.graphics.drawable.LayerDrawable;
 
 import java.util.function.Consumer;
 
+import dev.coloros17.gboard.extension.geometry.RoundedCornerGeometry;
+
 /**
  * Software-canvas-safe composite LayerDrawable wrapping Android's hidden BackgroundBlurDrawable.
  *
@@ -26,6 +28,10 @@ public final class SafeBlurLayerDrawable extends LayerDrawable {
     private float bottomLeftR;
     private float bottomRightR;
     private Path cachedOutlinePath;
+    private int outlineLeft = Integer.MIN_VALUE;
+    private int outlineTop = Integer.MIN_VALUE;
+    private int outlineRight = Integer.MIN_VALUE;
+    private int outlineBottom = Integer.MIN_VALUE;
     private int outlineW = -1;
     private int outlineH = -1;
 
@@ -101,26 +107,37 @@ public final class SafeBlurLayerDrawable extends LayerDrawable {
     @Override
     public void getOutline(Outline outline) {
         try {
-            int w = getBounds().width();
-            int h = getBounds().height();
+            android.graphics.Rect bounds = getBounds();
+            int w = bounds.width();
+            int h = bounds.height();
             if (w <= 0 || h <= 0) {
                 outline.setEmpty();
                 return;
             }
-            if (topLeftR == topRightR && topLeftR == bottomLeftR && topLeftR == bottomRightR) {
-                outline.setRoundRect(getBounds(), topLeftR);
+            float tl = RoundedCornerGeometry.clampRadius(w, h, topLeftR);
+            float tr = RoundedCornerGeometry.clampRadius(w, h, topRightR);
+            float bl = RoundedCornerGeometry.clampRadius(w, h, bottomLeftR);
+            float br = RoundedCornerGeometry.clampRadius(w, h, bottomRightR);
+            if (tl == tr && tl == bl && tl == br) {
+                outline.setRoundRect(bounds, tl);
                 return;
             }
-            if (cachedOutlinePath == null || outlineW != w || outlineH != h) {
+            if (cachedOutlinePath == null || outlineW != w || outlineH != h
+                    || outlineLeft != bounds.left || outlineTop != bounds.top
+                    || outlineRight != bounds.right || outlineBottom != bounds.bottom) {
                 Path p = new Path();
                 float[] radii = new float[]{
-                        topLeftR, topLeftR,
-                        topRightR, topRightR,
-                        bottomRightR, bottomRightR,
-                        bottomLeftR, bottomLeftR
+                        tl, tl,
+                        tr, tr,
+                        br, br,
+                        bl, bl
                 };
-                p.addRoundRect(new RectF(getBounds()), radii, Path.Direction.CW);
+                p.addRoundRect(new RectF(bounds), radii, Path.Direction.CW);
                 cachedOutlinePath = p;
+                outlineLeft = bounds.left;
+                outlineTop = bounds.top;
+                outlineRight = bounds.right;
+                outlineBottom = bounds.bottom;
                 outlineW = w;
                 outlineH = h;
             }

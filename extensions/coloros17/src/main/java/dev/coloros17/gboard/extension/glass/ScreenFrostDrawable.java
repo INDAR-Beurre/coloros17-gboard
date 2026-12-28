@@ -11,6 +11,8 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
+import dev.coloros17.gboard.extension.geometry.RoundedCornerGeometry;
+
 /**
  * Uniform translucent panel frost + optional localized fading header scrim / dense panel frost
  * for Screen Glass mode. Zero wallpaper bitmaps, zero per-frame allocations.
@@ -20,7 +22,6 @@ public final class ScreenFrostDrawable extends Drawable {
     private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF area = new RectF();
     private final Path clipPath = new Path();
-    private final float[] radii = new float[8];
 
     private int baseColor;
     private int scrimRgb;
@@ -55,10 +56,6 @@ public final class ScreenFrostDrawable extends Drawable {
         if (Math.abs(topRadius - topR) < 0.25f && Math.abs(bottomRadius - bottomR) < 0.25f) return;
         topRadius = topR;
         bottomRadius = bottomR;
-        radii[0] = topR; radii[1] = topR;
-        radii[2] = topR; radii[3] = topR;
-        radii[4] = bottomR; radii[5] = bottomR;
-        radii[6] = bottomR; radii[7] = bottomR;
         rebuildClip();
         invalidateSelf();
     }
@@ -91,7 +88,12 @@ public final class ScreenFrostDrawable extends Drawable {
     private void rebuildClip() {
         clipPath.reset();
         if (!area.isEmpty() && (topRadius > 0.5f || bottomRadius > 0.5f)) {
-            clipPath.addRoundRect(area, radii, Path.Direction.CW);
+            clipPath.addRoundRect(
+                    area,
+                    RoundedCornerGeometry.radii(
+                            Math.round(area.width()), Math.round(area.height()),
+                            topRadius, bottomRadius),
+                    Path.Direction.CW);
         }
     }
 

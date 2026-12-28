@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
@@ -28,6 +30,7 @@ import java.util.function.Consumer;
 
 import dev.coloros17.gboard.extension.drawable.CouiPanelContourDrawable;
 import dev.coloros17.gboard.extension.drawable.SafeBlurLayerDrawable;
+import dev.coloros17.gboard.extension.geometry.RoundedCornerGeometry;
 import dev.coloros17.gboard.extension.glass.GlassGroundDrawable;
 import dev.coloros17.gboard.extension.glass.GlassTone;
 import dev.coloros17.gboard.extension.glass.LiquidGlass;
@@ -356,7 +359,7 @@ public final class ColorOs17BlurController {
             boolean join = isDocked && cfg.seamlessNavBar;
             int navigation = palette.panelFill | 0xff000000;
             boolean wantNav = join && inputView != null && inputView.getPaddingBottom() > 0;
-            float bottomRadius = isDocked ? 0f : topRadius;
+            float bottomRadius = RoundedCornerGeometry.bottomRadius(isDocked, topRadius);
 
             navStripJoined = wantNav && wantBlur
                     && updateNavigationStrip(inputView, cfg.blurRadiusPx, palette.panelFill, false, density, palette.configVersion);
@@ -426,7 +429,7 @@ public final class ColorOs17BlurController {
         int measuredPadBottom = lastPadBottom;
 
         float topRadius = cfg.panelCornerDp * density;
-        float bottomRadius = isDocked ? 0f : topRadius;
+        float bottomRadius = RoundedCornerGeometry.bottomRadius(isDocked, topRadius);
 
         // First resolve an optimistic tint, install root blur (measuring actual success), then
         // fallback to bounded public ScreenFrostWindow if hidden BackgroundBlurDrawable failed.
@@ -587,7 +590,7 @@ public final class ColorOs17BlurController {
 
         int fallback = (LiquidGlass.average() | 0xFF000000);
         float topRadius = cfg.panelCornerDp * density;
-        float bottomRadius = isDocked ? 0f : topRadius;
+        float bottomRadius = RoundedCornerGeometry.bottomRadius(isDocked, topRadius);
 
         applyRootGlassBackground(
                 keyboardRoot,
@@ -687,6 +690,8 @@ public final class ColorOs17BlurController {
         int measuredBarHeight = lastBarHeight;
         int measuredBarTop = lastBarTop;
         int measuredPadBottom = lastPadBottom;
+        float topRadius = cfg.panelCornerDp * density;
+        float bottomRadius = RoundedCornerGeometry.bottomRadius(isDocked, topRadius);
 
         LiquidGlass.prepare(
                 root.getContext(),
@@ -701,6 +706,9 @@ public final class ColorOs17BlurController {
         if (root.getBackground() != picture) {
             root.setBackground(picture);
         }
+        // Keep the drawable's own silhouette rounded as well as the View outline. Some Gboard
+        // containers reset clipToOutline during layout, while the background drawable remains.
+        picture.setCornerRadii(topRadius, bottomRadius);
         picture.update(calmTo, fallback, palette.configVersion);
 
         Window window = resolveWindow(inputView);
@@ -744,9 +752,9 @@ public final class ColorOs17BlurController {
             else restoreNavigation();
         }
 
-        float top = cfg.panelCornerDp * density, bottom = isDocked ? 0f : top;
-        applyRoundedClipOutline(root, top, bottom);
-        updatePanelContourOverlay(root, root.getWidth(), root.getHeight(), top, cfg, palette, density);
+        applyRoundedClipOutline(root, topRadius, bottomRadius);
+        updatePanelContourOverlay(root, root.getWidth(), root.getHeight(),
+                topRadius, cfg, palette, density);
     }
 
     private void transitionOutOfPreviousMode() {
@@ -978,6 +986,9 @@ public final class ColorOs17BlurController {
             firstCommitScheduled = false;
         }
 
+        // Cache the effective radii so a resize that changes the clamp refreshes the blur too.
+        topRadius = RoundedCornerGeometry.clampRadius(root.getWidth(), root.getHeight(), topRadius);
+        bottomRadius = RoundedCornerGeometry.clampRadius(root.getWidth(), root.getHeight(), bottomRadius);
         Drawable topLayer;
         if (targetMode == MODE_LIVE_SILK) {
             if (liveRootSheet == null) {
@@ -1003,12 +1014,8 @@ public final class ColorOs17BlurController {
                     || Math.abs(appliedTopRadius - topRadius) >= 0.25f
                     || Math.abs(appliedBottomRadius - bottomRadius) >= 0.25f) {
                 panelTintDrawable.setColor(panelFill);
-                panelTintDrawable.setCornerRadii(new float[]{
-                        topRadius, topRadius,
-                        topRadius, topRadius,
-                        bottomRadius, bottomRadius,
-                        bottomRadius, bottomRadius
-                });
+                panelTintDrawable.setCornerRadii(RoundedCornerGeometry.radii(
+                        root.getWidth(), root.getHeight(), topRadius, bottomRadius));
                 appliedPanelFill = panelFill;
             }
             topLayer = panelTintDrawable;
@@ -1092,19 +1099,25 @@ public final class ColorOs17BlurController {
     }
 
     private void applyRoundedClipOutline(View root, float topRadius, float bottomRadius) {
-        if (topRadius <= 0.5f && bottomRadius <= 0.5f) {
+        int width = root.getWidth();
+        int height = root.getHeight();
+        final float tr = RoundedCornerGeometry.clampRadius(width, height, topRadius);
+        final float br = RoundedCornerGeometry.clampRadius(width, height, bottomRadius);
+        if (tr <= 0.5f && br <= 0.5f) {
             if (root.getOutlineProvider() instanceof PanelClipOutlineProvider) {
                 root.setOutlineProvider(originalRootOutlineProvider);
                 root.setClipToOutline(originalRootClipToOutline);
             }
             return;
         }
-        final float tr = topRadius;
-        final float br = bottomRadius;
         if (!(root.getOutlineProvider() instanceof PanelClipOutlineProvider existing)
                 || Math.abs(existing.topR - tr) >= 0.25f
                 || Math.abs(existing.botR - br) >= 0.25f) {
             root.setOutlineProvider(new PanelClipOutlineProvider(tr, br));
+            root.setClipToOutline(true);
+            root.invalidateOutline();
+        } else if (!root.getClipToOutline()) {
+            // Gboard can reset clipToOutline while retaining the provider instance.
             root.setClipToOutline(true);
             root.invalidateOutline();
         }
@@ -1137,7 +1150,7 @@ public final class ColorOs17BlurController {
             panelContourOverlay.setBounds(contourBounds);
         }
         panelContourOverlay.updateStyle(
-                topRadius,
+                RoundedCornerGeometry.clampRadius(width, height, topRadius),
                 palette.panelContourLineAlpha,
                 palette.panelInnerGlowAlpha,
                 palette.dark,
@@ -1743,13 +1756,20 @@ public final class ColorOs17BlurController {
                 outline.setEmpty();
                 return;
             }
-            if (Math.abs(topR - botR) < 0.5f) {
-                outline.setRoundRect(0, 0, w, h, topR);
-            } else if (botR <= 0.5f) {
-                outline.setRoundRect(0, 0, w, h + Math.round(topR), topR);
-            } else {
-                outline.setRoundRect(0, 0, w, h, topR);
+            // Older Android versions cannot clip arbitrary paths. Keep the lower arc
+            // below the view to preserve a straight edge on docked keyboards.
+            if (Build.VERSION.SDK_INT < 33) {
+                float radius = RoundedCornerGeometry.clampRadius(w, h, topR);
+                int extra = botR <= 0.5f ? (int) Math.ceil(radius) : 0;
+                outline.setRoundRect(0, 0, w, h + extra, radius);
+                return;
             }
+            Path outlinePath = new Path();
+            outlinePath.addRoundRect(
+                    new RectF(0f, 0f, w, h),
+                    RoundedCornerGeometry.radii(w, h, topR, botR),
+                    Path.Direction.CW);
+            outline.setPath(outlinePath);
         }
     }
 }

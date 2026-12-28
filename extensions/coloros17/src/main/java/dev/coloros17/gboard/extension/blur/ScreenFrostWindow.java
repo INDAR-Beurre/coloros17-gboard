@@ -4,7 +4,9 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.IBinder;
@@ -14,6 +16,8 @@ import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowManager;
+
+import dev.coloros17.gboard.extension.geometry.RoundedCornerGeometry;
 
 /**
  * Secondary OEM fallback for live cross-window blur when hidden
@@ -152,12 +156,20 @@ final class ScreenFrostWindow {
                             outline.setEmpty();
                             return;
                         }
-                        if (r <= 0.5f) {
+                        float top = RoundedCornerGeometry.clampRadius(vw, vh, r);
+                        float bottom = RoundedCornerGeometry.bottomRadius(dck, top);
+                        if (top <= 0.5f && bottom <= 0.5f) {
                             outline.setRect(0, 0, vw, vh);
-                        } else if (dck) {
-                            outline.setRoundRect(0, 0, vw, vh + Math.round(r), r);
+                        } else if (Build.VERSION.SDK_INT < 33) {
+                            int extra = dck ? (int) Math.ceil(top) : 0;
+                            outline.setRoundRect(0, 0, vw, vh + extra, top);
                         } else {
-                            outline.setRoundRect(0, 0, vw, vh, r);
+                            Path path = new Path();
+                            path.addRoundRect(
+                                    new RectF(0f, 0f, vw, vh),
+                                    RoundedCornerGeometry.radii(vw, vh, top, bottom),
+                                    Path.Direction.CW);
+                            outline.setPath(path);
                         }
                     }
                 });

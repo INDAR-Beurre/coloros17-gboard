@@ -15,6 +15,8 @@ import android.util.LruCache;
 
 import androidx.annotation.RequiresApi;
 
+import dev.coloros17.gboard.extension.geometry.RoundedCornerGeometry;
+
 /**
  * ColorOS 17 luminous contour and frosted glass shader engine.
  *
@@ -301,11 +303,13 @@ public final class CouiContourShaderEngine {
                 float w = Math.max(1f, (float) width);
                 float h = Math.max(1f, (float) height);
                 float minHalf = Math.min(w, h) * 0.5f;
-                float clampedTopR = Math.max(0f, Math.min(topRadiusPx, minHalf));
-                float clampedBotR = Math.max(0f, Math.min(bottomRadiusPx, minHalf));
+                float clampedTopR = RoundedCornerGeometry.clampRadius(width, height, topRadiusPx);
+                float clampedBotR = RoundedCornerGeometry.clampRadius(width, height, bottomRadiusPx);
                 boolean isCircle = style == STYLE_CIRCLE;
                 boolean isPanel = style == STYLE_PANEL_TOP;
                 boolean isPopup = style == STYLE_POPUP;
+                boolean isFullPill = !isPanel && clampedTopR >= minHalf - 0.75f
+                        && clampedBotR >= minHalf - 0.75f;
 
                 // Always >= 4.0px so -uTopRimWidth / -uBottomRimWidth stays strictly < -1.10 in SkSL.
                 float topRimW = isPanel
@@ -325,12 +329,13 @@ public final class CouiContourShaderEngine {
                         : Math.min(minHalf * 0.75f, 12f * density)));
 
                 float sideMin = isCircle ? 0.07f : (isPopup ? 0.14f : 0.10f);
-                boolean isFullPill = !isPanel && clampedTopR >= minHalf - 0.75f && clampedBotR >= minHalf - 0.75f;
-
                 shader.setFloatUniform("uSize", w, h);
                 shader.setFloatUniform("uTopRadius", clampedTopR);
                 shader.setFloatUniform("uBottomRadius", clampedBotR);
-                shader.setFloatUniform("uCornerWeight", (isCircle || isFullPill) ? 2.0f : 2.85f);
+                // Panels and circular pills match the Android round-rect clip. Keep the
+                // established squircle contour for keys and popup bodies.
+                shader.setFloatUniform("uCornerWeight", (isPanel || isCircle || isFullPill)
+                        ? RoundedCornerGeometry.CONTOUR_CORNER_WEIGHT : 2.85f);
                 shader.setFloatUniform("uSurfaceColor",
                         Color.red(fillArgb) / 255f,
                         Color.green(fillArgb) / 255f,
@@ -434,10 +439,8 @@ public final class CouiContourShaderEngine {
 
     public static Path buildRoundedPath(float width, float height, float topR, float botR) {
         Path path = new Path();
-        float maxR = Math.min(width, height) * 0.5f;
-        float tr = Math.max(0f, Math.min(topR, maxR));
-        float br = Math.max(0f, Math.min(botR, maxR));
-        float[] radii = new float[]{tr, tr, tr, tr, br, br, br, br};
+        float[] radii = RoundedCornerGeometry.radii(
+                Math.round(width), Math.round(height), topR, botR);
         path.addRoundRect(new RectF(0f, 0f, width, height), radii, Path.Direction.CW);
         return path;
     }

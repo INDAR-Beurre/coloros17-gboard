@@ -2,6 +2,8 @@
 
 An unofficial Morphe patch for Gboard 18.8.3. It adds a configurable ColorOS 17 interface, Liquid Glass key surfaces, offline Rambler voice typing, and practical Gboard patches.
 
+[Download the latest patch bundle](https://github.com/INDAR-Beurre/coloros17-gboard/releases/latest) · [Installation](#install) · [Compatibility](#compatibility-and-privacy)
+
 ## Preview
 
 | Mode | Description |
@@ -10,17 +12,13 @@ An unofficial Morphe patch for Gboard 18.8.3. It adds a configurable ColorOS 17 
 | ColorOS 17 | Frosted surfaces with configurable colors, blur, key shape, toolbar treatment, touch light, and Rambler controls. |
 | Liquid Glass | Curved key lenses with refraction, magnification, bevel, chromatic fringe, highlights, press glow, and configurable backgrounds. |
 
-![ColorOS 17 keyboard preview](assets/screenshots/hero.png)
+![Amber Sky keyboard in landscape on Android 14](assets/screenshots/amber-sky-landscape.png)
 
-![Liquid Glass and ColorOS 17 features](assets/screenshots/features.png)
+*Liquid Glass with Amber Sky in landscape, captured on an Android 14 emulator.*
 
-![Liquid Glass optical key preview](assets/screenshots/liquid-glass-amber-preview.png)
+Open **Gboard Settings → UI & Patches → Liquid Glass settings** to [choose a background](assets/screenshots/liquid-glass-settings.png). Try the text field at the bottom of the screen to see changes as you adjust them.
 
-The optical preview is rendered from the Android shader with the Amber Sky field. It is a renderer preview rather than a device capture.
-
-![Settings and installation flow](assets/screenshots/steps.png)
-
-An animated demonstration is available at [publicity/demo.mp4](publicity/demo.mp4).
+[Portrait rendering of Amber Sky](assets/screenshots/liquid-glass-amber-preview.png) · [ColorOS 17 preview](assets/screenshots/hero.png) · [Video demonstration](publicity/demo.mp4)
 
 ## Liquid Glass backgrounds
 
@@ -65,6 +63,22 @@ Open **Gboard Settings → UI & Patches → Voice Typing & Rambler** to install 
 ## Additional Gboard patches
 
 The bundle contains 42 patches, including clipboard enhancements, cursor trackpad mode, split keyboard, OCR, toolbar editing buttons, snippets and scripts, custom symbols, Emoji Kitchen browsing, AI writing tools, and voice microphone options. The complete generated list is in [patches-list.json](patches-list.json).
+
+## Included Patches
+
+<details>
+<summary><code>Use Bluetooth Microphone</code></summary>
+
+Enables the <code>Voice typing &gt; Use Bluetooth microphone</code> setting and its related rollout gate.
+
+</details>
+
+<details>
+<summary><code>Latin Globe Key Ignore Interval</code></summary>
+
+Add an independent English globe key ignore interval override for post-typing language-switch delay.
+
+</details>
 
 ## Install
 
